@@ -32,20 +32,33 @@ export interface CourtSyncMetrics {
   lastErrorMessage?: string | null;
 }
 
+export interface CronTelemetry {
+  status: 'active' | 'inactive' | 'never_run';
+  expectedIntervalHours: number;
+  lastAutoCronAt: string | null;
+  lastManualSyncAt: string | null;
+  nextExpectedCronAt: string | null;
+  overdueHours: number | null;
+  recentAutoRunsCount: number;
+  source: 'database' | 'none';
+}
+
 export interface SyncDashboardState {
   supremeCourt: CourtSyncMetrics;
   rajasthanHighCourt: CourtSyncMetrics;
+  cron: CronTelemetry;
   global: {
     totalPendingApproval: number;
     totalPublished: number;
     totalDocuments: number;
     lastSyncTime: string | null;
     scheduleInterval: string;
-    nextScheduledSyncAt: string;
+    nextScheduledSyncAt: string | null;
     rateLimitCooldownSeconds: number;
   };
   recentJobs: Array<{
     id: string;
+    collection_method?: string;
     source_name?: string | null;
     status: string;
     total_documents: number;
@@ -136,23 +149,90 @@ export class CourtSyncService {
       recentJobs = [];
     }
 
-    const elapsed = Date.now() - lastSyncTimestamp;
+    let auditLogs: any[] = [];
+    try {
+      auditLogs = await legalResearchRepository.getAuditLogs();
+    } catch {
+      auditLogs = [];
+    }
+
+    const EXPECTED_INTERVAL_HOURS = 6;
+    const ACTIVE_WINDOW_MS = 7 * 3600 * 1000; // 6h schedule + 1h grace window
+
+    const toValidMs = (ts?: string | null): number => {
+      if (!ts) return 0;
+      const ms = Date.parse(ts);
+      return Number.isFinite(ms) ? ms : 0;
+    };
+
+    const autoJobTimes = recentJobs
+      .filter((j) => j.collection_method === 'automatic')
+      .map((j) => toValidMs(j.completed_at || j.started_at || j.created_at))
+      .filter((ms) => ms > 0);
+
+    const autoAuditTimes = auditLogs
+      .filter((a) => a.actor_id === 'system-court-cron')
+      .map((a) => toValidMs(a.created_at))
+      .filter((ms) => ms > 0);
+
+    const allAutoTimes = [...autoJobTimes, ...autoAuditTimes].sort((a, b) => b - a);
+    const lastAutoMs = allAutoTimes[0] || 0;
+    const lastAutoCronAt = lastAutoMs > 0 ? new Date(lastAutoMs).toISOString() : null;
+
+    const manualJobTimes = recentJobs
+      .filter((j) => j.collection_method === 'manual')
+      .map((j) => toValidMs(j.completed_at || j.started_at || j.created_at))
+      .filter((ms) => ms > 0)
+      .sort((a, b) => b - a);
+    const lastManualSyncAt = manualJobTimes[0] ? new Date(manualJobTimes[0]).toISOString() : null;
+
+    const nowMs = Date.now();
+    let cronStatus: CronTelemetry['status'] = 'never_run';
+    let overdueHours: number | null = null;
+    if (lastAutoMs > 0) {
+      const ageMs = nowMs - lastAutoMs;
+      if (ageMs <= ACTIVE_WINDOW_MS) {
+        cronStatus = 'active';
+      } else {
+        cronStatus = 'inactive';
+        overdueHours = Math.max(0, Math.round(((ageMs / 3600000) - EXPECTED_INTERVAL_HOURS) * 10) / 10);
+      }
+    }
+
+    const nextExpectedCronAt = lastAutoMs > 0
+      ? new Date(lastAutoMs + EXPECTED_INTERVAL_HOURS * 3600 * 1000).toISOString()
+      : null;
+
+    const elapsed = nowMs - lastSyncTimestamp;
     const remainingCooldown = Math.max(0, Math.ceil((RATE_LIMIT_COOLDOWN_MS - elapsed) / 1000));
 
-    // Next scheduled cron is 6 hours from last successful sync
-    const lastSyncDate = new Date(scSyncState.lastSuccessfulSyncAt || new Date().toISOString());
-    const nextCronDate = new Date(lastSyncDate.getTime() + 6 * 3600 * 1000);
+    const scheduleInterval =
+      cronStatus === 'active'
+        ? 'Active (Verified Auto Run <= 7h)'
+        : cronStatus === 'inactive'
+          ? `Inactive (No Auto Run for ${overdueHours ?? '6+'}h+)`
+          : 'Not Scheduled / Never Run';
 
     return {
       supremeCourt: { ...scSyncState },
       rajasthanHighCourt: { ...hcSyncState },
+      cron: {
+        status: cronStatus,
+        expectedIntervalHours: EXPECTED_INTERVAL_HOURS,
+        lastAutoCronAt,
+        lastManualSyncAt,
+        nextExpectedCronAt,
+        overdueHours,
+        recentAutoRunsCount: autoJobTimes.length || autoAuditTimes.length,
+        source: lastAutoMs > 0 || manualJobTimes.length > 0 ? 'database' : 'none'
+      },
       global: {
         totalPendingApproval,
         totalPublished,
         totalDocuments: allDocs.length,
-        lastSyncTime: scSyncState.lastSuccessfulSyncAt,
-        scheduleInterval: 'Every 6 hours (0 */6 * * *)',
-        nextScheduledSyncAt: nextCronDate.toISOString(),
+        lastSyncTime: scSyncState.lastSuccessfulSyncAt || lastAutoCronAt || lastManualSyncAt,
+        scheduleInterval,
+        nextScheduledSyncAt: nextExpectedCronAt,
         rateLimitCooldownSeconds: remainingCooldown
       },
       recentJobs: recentJobs.slice(0, 10)
@@ -194,11 +274,12 @@ export class CourtSyncService {
     const existingSha256 = new Set(existingDocs.map(d => (d.pdf_sha256 || '').toLowerCase().trim()).filter(Boolean));
 
     // 3. Create Ingestion Job Record in Supabase PostgreSQL
+    const isCronRun = triggeredBy === 'system-court-cron';
     let job: any = null;
     if (!isDryRun) {
       try {
         job = await legalResearchRepository.createIngestionJob({
-          collection_method: 'automatic',
+          collection_method: isCronRun ? 'automatic' : 'manual',
           source_name: courtChoice === 'supreme_court' 
             ? 'Supreme Court of India (sci.gov.in & e-SCR)' 
             : courtChoice === 'rajasthan_high_court' 
@@ -209,7 +290,8 @@ export class CourtSyncService {
           total_documents: 0,
           successful_documents: 0,
           failed_documents: 0,
-          started_at: nowIso
+          started_at: nowIso,
+          created_by: triggeredBy
         });
       } catch (err) {
         console.warn('Failed to insert initial ingestion job record:', err);

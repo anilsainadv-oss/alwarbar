@@ -1030,29 +1030,74 @@ export default function AdminLegalLibraryPage() {
             </div>
           </div>
 
-          {/* ⚡ AUTOMATIC 6-HOUR COURT JUDGMENT INGESTION & MONITORING DASHBOARD */}
+          {/* ⚡ COURT JUDGMENT INGESTION & LIVE CRON MONITORING DASHBOARD */}
           <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-xl border border-indigo-500/30 space-y-6">
-            {/* Header & Cron Schedule Badge */}
+            {/* Header & Live Cron Status Badge */}
             <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 border-b border-white/10 pb-5">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-bold border border-indigo-500/40">
                   <Zap className="w-3.5 h-3.5 text-amber-400" />
-                  <span>6-HOUR AUTOMATIC JUDGMENT INGESTION ENGINE</span>
+                  <span>AUTOMATIC JUDGMENT INGESTION MONITOR</span>
                 </div>
                 <h3 className="text-xl font-black text-white tracking-wide">
                   Supreme Court of India & Rajasthan High Court Sync Monitor
                 </h3>
                 <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                  Continuously scans official court sources every 6 hours (<code className="text-amber-300 font-mono">0 */6 * * *</code>) for new judgments. Preserves exact original PDFs in Cloudflare R2 (<code className="text-purple-300 font-mono">alwar-advocates-judgements</code>), extracts full text, indexes in pgvector, and queues under Pending Admin Approval.
+                  Target Cron Schedule: <code className="text-amber-300 font-mono">0 */6 * * *</code> (every 6 hours via <code className="text-indigo-300 font-mono">/api/cron/court-sync</code>). Preserves exact original PDFs in Cloudflare R2 (<code className="text-purple-300 font-mono">alwar-advocates-judgements</code>), extracts full text, indexes in pgvector, and queues under Pending Admin Approval.
                 </p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-[11px] text-slate-400 font-mono">
+                  <span>
+                    Last Auto Cron:{' '}
+                    <strong className="text-slate-200">
+                      {syncDashboard?.cron?.lastAutoCronAt
+                        ? new Date(syncDashboard.cron.lastAutoCronAt).toLocaleString()
+                        : 'None recorded'}
+                    </strong>
+                  </span>
+                  <span>
+                    Last Manual Sync:{' '}
+                    <strong className="text-slate-200">
+                      {syncDashboard?.cron?.lastManualSyncAt
+                        ? new Date(syncDashboard.cron.lastManualSyncAt).toLocaleString()
+                        : 'None recorded'}
+                    </strong>
+                  </span>
+                  <span>
+                    Next Expected:{' '}
+                    <strong className="text-slate-200">
+                      {syncDashboard?.cron?.status === 'active' && syncDashboard?.cron?.nextExpectedCronAt
+                        ? new Date(syncDashboard.cron.nextExpectedCronAt).toLocaleString()
+                        : 'Waiting for active cron'}
+                    </strong>
+                  </span>
+                </div>
               </div>
 
-              {/* Status Indicator Badges */}
+              {/* Dynamic Database-Driven Status Indicator Badges */}
               <div className="flex flex-wrap items-center gap-2">
-                <span className="px-3 py-1 rounded-lg text-xs font-mono font-bold bg-white/10 text-slate-300 border border-white/15 flex items-center space-x-1.5">
-                  <Clock className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>Schedule: Every 6 Hours</span>
-                </span>
+                {syncDashboard?.cron?.status === 'active' ? (
+                  <span className="px-3 py-1 rounded-lg text-xs font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center space-x-1.5">
+                    <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Cron: Active (Every 6h Verified)</span>
+                  </span>
+                ) : syncDashboard?.cron?.status === 'inactive' ? (
+                  <span className="px-3 py-1 rounded-lg text-xs font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 flex items-center space-x-1.5">
+                    <Clock className="w-3.5 h-3.5 text-rose-400" />
+                    <span>
+                      Cron: Inactive ({syncDashboard.cron.overdueHours != null ? `${syncDashboard.cron.overdueHours}h+ overdue` : 'No recent run'})
+                    </span>
+                  </span>
+                ) : syncDashboard?.cron?.status === 'never_run' ? (
+                  <span className="px-3 py-1 rounded-lg text-xs font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center space-x-1.5">
+                    <Clock className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Cron: Not Active (0 Auto Runs)</span>
+                  </span>
+                ) : (
+                  <span className="px-3 py-1 rounded-lg text-xs font-mono font-bold bg-white/10 text-slate-300 border border-white/15 flex items-center space-x-1.5">
+                    <Clock className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>Cron: Checking DB...</span>
+                  </span>
+                )}
                 <span className="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center space-x-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                   <span>Strict Admin Review Mandatory</span>
@@ -1216,7 +1261,18 @@ export default function AdminLegalLibraryPage() {
                       {syncDashboard.recentJobs.slice(0, 4).map((j: any) => (
                         <tr key={j.id} className="hover:bg-white/5 transition">
                           <td className="p-2 text-indigo-300 font-bold">{j.id.slice(0, 18)}...</td>
-                          <td className="p-2 text-slate-300">{j.source_name || 'Court Sync'}</td>
+                          <td className="p-2 text-slate-300">
+                            {j.source_name || 'Court Sync'}{' '}
+                            {j.collection_method && (
+                              <span className={`ml-1 px-1.5 py-0.5 rounded text-[9px] uppercase ${
+                                j.collection_method === 'automatic'
+                                  ? 'bg-indigo-500/20 text-indigo-300'
+                                  : 'bg-slate-700 text-slate-300'
+                              }`}>
+                                {j.collection_method === 'automatic' ? 'cron' : 'manual'}
+                              </span>
+                            )}
+                          </td>
                           <td className="p-2 text-slate-400">{j.started_at ? new Date(j.started_at).toLocaleTimeString() : 'N/A'}</td>
                           <td className="p-2">
                             <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
