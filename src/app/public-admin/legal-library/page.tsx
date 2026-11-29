@@ -1043,7 +1043,15 @@ export default function AdminLegalLibraryPage() {
                   Supreme Court of India & Rajasthan High Court Sync Monitor
                 </h3>
                 <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                  Target Cron Schedule: <code className="text-amber-300 font-mono">0 */6 * * *</code> (every 6 hours via <code className="text-indigo-300 font-mono">/api/cron/court-sync</code>). Preserves exact original PDFs in Cloudflare R2 (<code className="text-purple-300 font-mono">alwar-advocates-judgements</code>), extracts full text, indexes in pgvector, and queues under Pending Admin Approval.
+                  {syncDashboard?.cron?.status === 'active' ? (
+                    <>
+                      Automatic cron is <strong className="text-emerald-300">ACTIVE</strong> (running every 6 hours, <code className="text-amber-300 font-mono">0 */6 * * *</code> via <code className="text-indigo-300 font-mono">/api/cron/court-sync</code>). Preserves exact original PDFs in Cloudflare R2 (<code className="text-purple-300 font-mono">alwar-advocates-judgements</code>), extracts full text, indexes in pgvector, and queues under Pending Admin Approval.
+                    </>
+                  ) : (
+                    <>
+                      Automatic cron is currently <strong className="text-rose-300">INACTIVE</strong> (no scheduled <code className="text-indigo-300 font-mono">/api/cron/court-sync</code> run detected in the last 7 hours). Use <strong>Sync Now</strong> below for manual ingestion, or configure a 6-hour cron (<code className="text-amber-300 font-mono">0 */6 * * *</code>) in Hostinger.
+                    </>
+                  )}
                 </p>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-[11px] text-slate-400 font-mono">
                   <span>
