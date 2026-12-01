@@ -193,11 +193,29 @@ export default function AdminLegalLibraryPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Court sync execution failed');
+      const ingestedCount = data.summary?.newlyIngestedCount || 0;
+      const dupCount = data.summary?.skippedDuplicatesCount || 0;
+      const failedCount = data.summary?.failedDownloadsCount || 0;
+      const failureSummary =
+        Array.isArray(data.failures) && data.failures.length > 0
+          ? ` | Failures: ${data.failures
+              .slice(0, 3)
+              .map((f: { citation?: string; reason?: string }) => `${f.citation || 'Item'}: ${f.reason || 'Failed'}`)
+              .join(' ; ')}`
+          : '';
+      const scErr =
+        data.supremeCourtStatus?.lastErrorMessage && failedCount === 0 && ingestedCount === 0
+          ? ` | Note: ${data.supremeCourtStatus.lastErrorMessage}`
+          : '';
+
       setSyncResultMessage(
         syncDryRun
-          ? `[DRY-RUN VERIFIED] Found ${data.summary?.newlyIngestedCount || 0} candidate(s), ${data.summary?.skippedDuplicatesCount || 0} duplicate(s) prevented. Zero database writes.`
-          : `Sync Completed: ${data.summary?.newlyIngestedCount || 0} judgment(s) queued for Admin Approval, ${data.summary?.skippedDuplicatesCount || 0} duplicate(s) prevented.`
+          ? `[DRY-RUN VERIFIED] Found ${ingestedCount} candidate(s), ${dupCount} duplicate(s) prevented, ${failedCount} failed.${failureSummary}${scErr}`
+          : `Sync Completed: ${ingestedCount} judgment(s) queued for Admin Approval, ${dupCount} duplicate(s) prevented, ${failedCount} failed.${failureSummary}${scErr}`
       );
+      if (failedCount > 0 && ingestedCount === 0) {
+        setError(`Court sync had ${failedCount} failure(s).${failureSummary}`);
+      }
       loadSyncTelemetry();
       loadData();
     } catch (err: unknown) {
@@ -1130,20 +1148,29 @@ export default function AdminLegalLibraryPage() {
                 <p className="text-[11px] text-slate-400">
                   Source: <a href="https://www.sci.gov.in" target="_blank" rel="noopener noreferrer" className="text-indigo-400 underline hover:text-indigo-300">sci.gov.in</a> & <a href="https://escr.sci.gov.in" target="_blank" rel="noopener noreferrer" className="text-indigo-400 underline hover:text-indigo-300">escr.sci.gov.in</a>
                 </p>
-                <div className="grid grid-cols-3 gap-2 pt-1 text-center">
+                <div className="grid grid-cols-4 gap-2 pt-1 text-center">
                   <div className="bg-black/30 p-2 rounded-lg border border-white/5">
                     <div className="text-[10px] text-slate-400 uppercase font-bold">Found</div>
-                    <div className="text-base font-black text-white">{syncDashboard?.supremeCourt?.newJudgmentsFound ?? 1}</div>
+                    <div className="text-base font-black text-white">{syncDashboard?.supremeCourt?.newJudgmentsFound ?? 0}</div>
                   </div>
                   <div className="bg-black/30 p-2 rounded-lg border border-white/5">
                     <div className="text-[10px] text-slate-400 uppercase font-bold">Downloaded</div>
-                    <div className="text-base font-black text-emerald-400">{syncDashboard?.supremeCourt?.successfullyDownloaded ?? 1}</div>
+                    <div className="text-base font-black text-emerald-400">{syncDashboard?.supremeCourt?.successfullyDownloaded ?? 0}</div>
                   </div>
                   <div className="bg-black/30 p-2 rounded-lg border border-white/5">
                     <div className="text-[10px] text-slate-400 uppercase font-bold">Duplicates</div>
                     <div className="text-base font-black text-amber-400">{syncDashboard?.supremeCourt?.duplicateRecords ?? 0}</div>
                   </div>
+                  <div className="bg-black/30 p-2 rounded-lg border border-white/5">
+                    <div className="text-[10px] text-slate-400 uppercase font-bold">Failed</div>
+                    <div className="text-base font-black text-rose-400">{syncDashboard?.supremeCourt?.failedDownloads ?? 0}</div>
+                  </div>
                 </div>
+                {syncDashboard?.supremeCourt?.lastErrorMessage && (
+                  <div className="text-[10px] text-rose-300 bg-rose-950/50 border border-rose-500/30 rounded px-2 py-1">
+                    {syncDashboard.supremeCourt.lastErrorMessage}
+                  </div>
+                )}
                 <div className="text-[10px] text-slate-400 flex items-center justify-between border-t border-white/5 pt-2">
                   <span>Last Sync: {syncDashboard?.supremeCourt?.lastSuccessfulSyncAt ? new Date(syncDashboard.supremeCourt.lastSuccessfulSyncAt).toLocaleString() : 'Recent'}</span>
                   <span className="text-emerald-400 font-semibold">100% Binary Match</span>
