@@ -155,6 +155,7 @@ export default function AdminLegalLibraryPage() {
   const [syncDryRun, setSyncDryRun] = useState(false);
   const [syncingNow, setSyncingNow] = useState(false);
   const [syncResultMessage, setSyncResultMessage] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   // Audit Logs State
   const [auditLogs, setAuditLogs] = useState<JudgmentAuditLog[]>([]);
@@ -181,6 +182,7 @@ export default function AdminLegalLibraryPage() {
   const handleSyncNow = async () => {
     setSyncingNow(true);
     setSyncResultMessage(null);
+    setSyncError(null);
     setError('');
     try {
       const res = await fetch('/api/admin/public/legal-library/sync', {
@@ -191,8 +193,18 @@ export default function AdminLegalLibraryPage() {
           dryRun: syncDryRun
         })
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Court sync execution failed');
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
+      if (!res.ok || !data) {
+        throw new Error(
+          data?.error || `Court sync failed (HTTP ${res.status}${rawText ? `: ${rawText.slice(0, 120).replace(/<[^>]+>/g, ' ').trim()}` : ''})`
+        );
+      }
       const ingestedCount = data.summary?.newlyIngestedCount || 0;
       const dupCount = data.summary?.skippedDuplicatesCount || 0;
       const failedCount = data.summary?.failedDownloadsCount || 0;
@@ -214,12 +226,16 @@ export default function AdminLegalLibraryPage() {
           : `Sync Completed: ${ingestedCount} judgment(s) queued for Admin Approval, ${dupCount} duplicate(s) prevented, ${failedCount} failed.${failureSummary}${scErr}`
       );
       if (failedCount > 0 && ingestedCount === 0) {
-        setError(`Court sync had ${failedCount} failure(s).${failureSummary}`);
+        const errMsg = `Court sync had ${failedCount} failure(s).${failureSummary}`;
+        setSyncError(errMsg);
+        setError(errMsg);
       }
       loadSyncTelemetry();
       loadData();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Court sync failed');
+      const msg = err instanceof Error ? err.message : 'Court sync failed';
+      setSyncError(msg);
+      setError(msg);
     } finally {
       setSyncingNow(false);
     }
@@ -1266,6 +1282,12 @@ export default function AdminLegalLibraryPage() {
             </div>
 
             {/* Outcome Result Notification */}
+            {syncError && (
+              <div className="p-3.5 bg-rose-950/80 border border-rose-500/50 rounded-xl text-rose-200 text-xs flex items-center space-x-2 shadow-sm">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{syncError}</span>
+              </div>
+            )}
             {syncResultMessage && (
               <div className="p-3.5 bg-emerald-950/80 border border-emerald-500/50 rounded-xl text-emerald-200 text-xs flex items-center space-x-2 shadow-sm">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />

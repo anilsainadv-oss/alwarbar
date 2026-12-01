@@ -311,7 +311,7 @@ export class CourtSyncService {
 
       try {
         // LIVE discovery from the official sci.gov.in "latest judgements" links
-        const discovery = await discoverLatestSciJudgments({ limit: Number(process.env.COURT_SYNC_MAX_PER_RUN) || 10 });
+        const discovery = await discoverLatestSciJudgments({ limit: Number(process.env.COURT_SYNC_MAX_PER_RUN) || 5 });
         if (discovery.error) throw new Error(discovery.error);
 
         const scCandidates = discovery.candidates;
@@ -320,9 +320,9 @@ export class CourtSyncService {
         let scDuplicates = 0;
         let scFailed = 0;
 
-        // Vercel functions have a max duration; stop early and let the next run continue.
-        // (Already-saved judgments are skipped by deduplication.)
-        const MAX_RUN_MS = (Number(process.env.COURT_SYNC_MAX_RUN_SECONDS) || 240) * 1000;
+        // Keep each sync request safely under Hostinger/serverless HTTP proxy timeouts (~45-60s).
+        // (Already-saved judgments are skipped by deduplication on subsequent runs.)
+        const MAX_RUN_MS = (Number(process.env.COURT_SYNC_MAX_RUN_SECONDS) || 40) * 1000;
 
         for (const candidate of scCandidates) {
           if (Date.now() - startTime > MAX_RUN_MS) {
