@@ -172,19 +172,19 @@ async function tryPdfUrl(url: string, referer: string, cookie: string): Promise<
  */
 export async function downloadSciPdf(c: LiveSciCandidate): Promise<Buffer> {
   let cookie = '';
-  let direct: string | null = null;
   try {
     const vres = await fetch(c.viewUrl, {
       headers: { 'User-Agent': UA, 'Accept-Language': 'en-IN,en;q=0.9', Accept: 'text/html,*/*' },
       signal: AbortSignal.timeout(30000)
     });
     cookie = cookieHeaderFrom(vres);
-    direct = findPdfUrl(await vres.text());
   } catch {
     /* continue with the stream URL */
   }
 
-  const urls = [direct, c.pdfUrl].filter((u, i, arr): u is string => !!u && arr.indexOf(u) === i);
+  // Always fetch the dedicated /sci-get-pdf/ stream for this diary_no first;
+  // never pick arbitrary .pdf links from the view-pdf page header/footer/menu.
+  const urls = [c.pdfUrl];
   let lastReason = 'no attempt made';
 
   for (const url of urls) {
