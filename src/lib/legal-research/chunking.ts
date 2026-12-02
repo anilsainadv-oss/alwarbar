@@ -36,7 +36,14 @@ const DEFAULT_OPTIONS: Required<ChunkingOptions> = {
 export function cleanLegalText(rawText: string): string {
   if (!rawText || typeof rawText !== 'string') return '';
 
-  return rawText
+  // Strip null bytes, control characters, and lone UTF-16 surrogates rejected by PostgreSQL
+  const wellFormed: string =
+    typeof (rawText as unknown as { toWellFormed?: () => string }).toWellFormed === 'function'
+      ? (rawText as unknown as { toWellFormed: () => string }).toWellFormed()
+      : rawText.replace(/[\uD800-\uDFFF]/g, '');
+  const safeText: string = wellFormed.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+
+  return safeText
     // Normalize newlines
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
