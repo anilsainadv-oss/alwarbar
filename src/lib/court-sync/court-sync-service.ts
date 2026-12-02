@@ -311,7 +311,7 @@ export class CourtSyncService {
 
       try {
         // LIVE discovery from the official sci.gov.in "latest judgements" links
-        const discovery = await discoverLatestSciJudgments({ limit: Number(process.env.COURT_SYNC_MAX_PER_RUN) || 15 });
+        const discovery = await discoverLatestSciJudgments({ limit: Number(process.env.COURT_SYNC_MAX_PER_RUN) || 20 });
         if (discovery.error) throw new Error(discovery.error);
 
         const scCandidates = discovery.candidates;
