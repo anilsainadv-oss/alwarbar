@@ -7,9 +7,10 @@ import { useLanguage } from '@/lib/i18n/context';
 import { 
   Scale, ExternalLink, Calendar, CheckCircle, Search, 
   RefreshCw, Landmark, BookOpen, ChevronRight, X, ShieldAlert, Award,
-  Download, FileText, Check
+  Download, FileText, Check, ArrowUpDown
 } from 'lucide-react';
 import type { LegalUpdate } from '@/types/database';
+import { sortJudgments, type JudgmentSortOption } from '@/lib/legal-research/sort-judgments';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,7 @@ function JudgmentsContent() {
   const [judgments, setJudgments] = useState<LegalUpdate[]>([]);
   const [loading, setLoading] = useState(true);
   const [courtFilter, setCourtFilter] = useState(initialCourt);
+  const [sortBy, setSortBy] = useState<JudgmentSortOption>('newest_decision');
   const [search, setSearch] = useState(initialQuery);
   const [selectedCase, setSelectedCase] = useState<LegalUpdate | null>(null);
   const [syncStatus, setSyncStatus] = useState<string>('Live Connected');
@@ -138,20 +140,39 @@ function JudgmentsContent() {
           />
         </div>
 
-        <div className="flex flex-wrap gap-2 pt-1">
-          {courtCategories.map(cat => (
-            <button
-              key={cat.id}
-              onClick={() => setCourtFilter(cat.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
-                courtFilter === cat.id
-                  ? 'bg-amber-800 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap gap-2">
+            {courtCategories.map(cat => (
+              <button
+                key={cat.id}
+                onClick={() => setCourtFilter(cat.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                  courtFilter === cat.id
+                    ? 'bg-amber-800 text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs">
+            <ArrowUpDown className="w-3.5 h-3.5 text-amber-800 shrink-0" />
+            <select
+              aria-label="Sort judgments"
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value as JudgmentSortOption)}
+              className="bg-transparent font-medium text-slate-700 focus:outline-none"
             >
-              {cat.label}
-            </button>
-          ))}
+              <option value="newest_decision">Date (Newest First)</option>
+              <option value="oldest_decision">Date (Oldest First)</option>
+              <option value="recently_added">Recently Added</option>
+              <option value="title_asc">Title (A → Z)</option>
+              <option value="title_desc">Title (Z → A)</option>
+              <option value="citation_asc">Citation (A → Z)</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -186,7 +207,7 @@ function JudgmentsContent() {
         </div>
       ) : (
         <div className="space-y-6">
-          {filtered.map(j => (
+          {sortJudgments(filtered, sortBy).map(j => (
             <article
               key={j.id}
               className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4 hover:border-amber-400 transition"

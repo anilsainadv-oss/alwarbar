@@ -7,8 +7,9 @@ import {
   Search, Filter, Trash2, Edit2, Download, FileText, Upload, RefreshCw, 
   ExternalLink, Layers, Check, X, Eye, Loader2, Sparkles, BookOpen,
   Cloud, Database, Clock, History, CheckSquare, XCircle, AlertCircle,
-  Lock, Unlock, FileCheck, ArrowRight, Zap
+  Lock, Unlock, FileCheck, ArrowRight, Zap, ArrowUpDown
 } from 'lucide-react';
+import { sortJudgments, type JudgmentSortOption } from '@/lib/legal-research/sort-judgments';
 import type { 
   LegalDocument, 
   CourtLevel, 
@@ -77,6 +78,7 @@ export default function AdminLegalLibraryPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [courtFilter, setCourtFilter] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<JudgmentSortOption>('newest_decision');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -1648,7 +1650,7 @@ export default function AdminLegalLibraryPage() {
               />
             </form>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 value={courtFilter}
                 onChange={e => setCourtFilter(e.target.value)}
@@ -1658,6 +1660,23 @@ export default function AdminLegalLibraryPage() {
                 <option value="Supreme Court">Supreme Court of India</option>
                 <option value="High Court">Rajasthan High Court</option>
               </select>
+
+              <div className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50">
+                <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <select
+                  aria-label="Sort judgments"
+                  value={sortBy}
+                  onChange={e => setSortBy(e.target.value as JudgmentSortOption)}
+                  className="bg-transparent font-semibold text-slate-700 focus:outline-none"
+                >
+                  <option value="newest_decision">Judgment Date (Newest)</option>
+                  <option value="oldest_decision">Judgment Date (Oldest)</option>
+                  <option value="recently_added">Recently Added / Synced</option>
+                  <option value="title_asc">Title (A → Z)</option>
+                  <option value="title_desc">Title (Z → A)</option>
+                  <option value="citation_asc">Citation (A → Z)</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -1677,7 +1696,7 @@ export default function AdminLegalLibraryPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {documents.map(doc => {
+              {sortJudgments(documents, sortBy).map(doc => {
                 const isPending = (doc.approval_status || doc.verification_status) === 'pending';
                 const isApproved = doc.approval_status === 'approved' || doc.verification_status === 'verified';
                 const isPublished = doc.publication_status === 'published';

@@ -9,8 +9,9 @@ import {
   ExternalLink, Sparkles, Scale, AlertCircle, CheckCircle2,
   Download, FileText, Printer, Eye, Copy, Check, X, ArrowUpRight, 
   Loader2, Filter, Upload, MessageSquare, History, BookmarkCheck,
-  ChevronRight, Calendar, User, Layers, Tag, ShieldCheck, RefreshCw, Send
+  ChevronRight, Calendar, User, Layers, Tag, ShieldCheck, RefreshCw, Send, ArrowUpDown
 } from 'lucide-react';
+import { sortJudgments, type JudgmentSortOption } from '@/lib/legal-research/sort-judgments';
 import type { 
   LegalSearchResult, 
   RAGLegalResponse, 
@@ -35,6 +36,7 @@ function AILegalResearchDashboardContent() {
   const [courtFilter, setCourtFilter] = useState<CourtLevel | 'ALL'>('ALL');
   const [yearFilter, setYearFilter] = useState<string>('ALL');
   const [subjectFilter, setSubjectFilter] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<JudgmentSortOption>('relevance');
   const [searchResults, setSearchResults] = useState<LegalSearchResult[]>([]);
   const [facets, setFacets] = useState<{ court_levels: Record<string, number>; years: Record<string, number>; subjects: Record<string, number> }>({
     court_levels: {},
@@ -678,17 +680,35 @@ function AILegalResearchDashboardContent() {
           )}
 
           <div className="space-y-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-600 px-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-600 px-1">
               <span>
                 {searchResults.length} {locale === 'hi' ? 'सत्यापित पूर्वदृष्टान्त प्राप्त हुए' : 'Verified Precedents Ranked'}
               </span>
-              <button 
-                onClick={() => executeSearch()} 
-                className="text-blue-600 hover:text-blue-800 inline-flex items-center space-x-1"
-              >
-                <RefreshCw className="w-3 h-3" />
-                <span>Refresh</span>
-              </button>
+              <div className="flex items-center space-x-3">
+                <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-xs">
+                  <ArrowUpDown className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                  <select
+                    aria-label="Sort search results"
+                    value={sortBy}
+                    onChange={e => setSortBy(e.target.value as JudgmentSortOption)}
+                    className="bg-transparent font-medium text-slate-700 focus:outline-none"
+                  >
+                    <option value="relevance">Relevance Score</option>
+                    <option value="newest_decision">Judgment Date (Newest)</option>
+                    <option value="oldest_decision">Judgment Date (Oldest)</option>
+                    <option value="title_asc">Title (A → Z)</option>
+                    <option value="title_desc">Title (Z → A)</option>
+                    <option value="citation_asc">Citation (A → Z)</option>
+                  </select>
+                </div>
+                <button 
+                  onClick={() => executeSearch()} 
+                  className="text-blue-600 hover:text-blue-800 inline-flex items-center space-x-1"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Refresh</span>
+                </button>
+              </div>
             </div>
 
             {searchResults.length === 0 && !searchLoading && (
@@ -701,7 +721,7 @@ function AILegalResearchDashboardContent() {
               </div>
             )}
 
-            {searchResults.map((doc, idx) => (
+            {sortJudgments(searchResults, sortBy).map((doc, idx) => (
               <div 
                 key={doc.document_id + '-' + idx}
                 className="bg-white p-5 rounded-2xl border border-slate-200 hover:border-amber-400 hover:shadow-md transition space-y-3.5"

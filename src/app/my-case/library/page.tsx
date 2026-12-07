@@ -2,13 +2,15 @@
 
 import React, { useState, useEffect } from 'react';
 import { useLanguage } from '@/lib/i18n/context';
-import { Bookmark, Plus, Search, BookOpen, ExternalLink, ShieldCheck, Download } from 'lucide-react';
+import { Bookmark, Plus, Search, BookOpen, ExternalLink, ShieldCheck, Download, ArrowUpDown } from 'lucide-react';
 import type { PersonalLibraryItem } from '@/types/mycase';
+import { sortJudgments, type JudgmentSortOption } from '@/lib/legal-research/sort-judgments';
 
 export default function PersonalLibraryPage() {
   const { t, locale } = useLanguage();
   const [items, setItems] = useState<PersonalLibraryItem[]>([]);
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<JudgmentSortOption>('recently_added');
   const [modalOpen, setModalOpen] = useState(false);
 
   // Form states
@@ -86,7 +88,7 @@ export default function PersonalLibraryPage() {
         </button>
       </div>
 
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative w-full sm:w-80">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
           <input
@@ -97,10 +99,26 @@ export default function PersonalLibraryPage() {
             className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
+
+        <div className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs self-start sm:self-auto">
+          <ArrowUpDown className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+          <select
+            aria-label="Sort saved precedents"
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value as JudgmentSortOption)}
+            className="bg-transparent font-medium text-slate-700 focus:outline-none"
+          >
+            <option value="recently_added">Recently Saved</option>
+            <option value="oldest_decision">Oldest Saved</option>
+            <option value="title_asc">Title (A → Z)</option>
+            <option value="title_desc">Title (Z → A)</option>
+            <option value="citation_asc">Citation (A → Z)</option>
+          </select>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filtered.map(item => (
+        {sortJudgments(filtered, sortBy).map(item => (
           <div key={item.id} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3 text-xs">
             <div className="flex items-start justify-between">
               <div>
