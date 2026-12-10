@@ -85,63 +85,78 @@ export class EmbeddingService {
     return Boolean(this.apiKey && this.apiKey.startsWith('sk-'));
   }
 
+  getActiveModelInfo(): { provider: 'openai' | 'deterministic_local'; model: string; dimensions: number } {
+    return {
+      provider: this.isExternalConfigured ? 'openai' : 'deterministic_local',
+      model: this.isExternalConfigured ? this.model : 'deterministic-sha-1536',
+      dimensions: EMBEDDING_DIMENSION
+    };
+  }
+
+  private assertValidDimensions(vec: unknown): number[] {
+    if (!Array.isArray(vec) || vec.length !== EMBEDDING_DIMENSION) {
+      throw new Error(
+        `Incompatible embedding dimension: expected ${EMBEDDING_DIMENSION}, got ${Array.isArray(vec) ? vec.length : typeof vec}`
+      );
+    }
+    return vec as number[];
+  }
+
   async generateEmbedding(text: string): Promise<number[]> {
     if (this.isExternalConfigured) {
-      try {
-        const res = await fetch('https://api.openai.com/v1/embeddings', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${this.apiKey}`
-          },
-          body: JSON.stringify({
-            model: this.model,
-            input: text.slice(0, 8000)
-          })
-        });
+      const res = await fetch('https://api.openai.com/v1/embeddings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${this.apiKey}`
+        },
+        body: JSON.stringify({
+          model: this.model,
+          input: text.slice(0, 8000)
+        })
+      });
 
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.data?.[0]?.embedding) {
-            return data.data[0].embedding;
-          }
-        }
-        console.warn('OpenAI embedding API returned non-OK status, falling back to deterministic embedding.');
-      } catch (err) {
-        console.warn('OpenAI embedding fetch failed, using deterministic embedding:', err);
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        console.error(`[EmbeddingService] OpenAI embedding failed (HTTP ${res.status}, model=${this.model}): ${errBody.slice(0, 200)}`);
+        throw new Error(`OpenAI embedding failed (HTTP ${res.status}): silent fallback is disabled`);
       }
+
+      const data = await res.json();
+      return this.assertValidDimensions(data?.data?.[0]?.embedding);
     }
 
-    return generateDeterministicEmbedding(text, EMBEDDING_DIMENSION);
+    return this.assertValidDimensions(generateDeterministicEmbedding(text, EMBEDDING_DIMENSION));
   }
 
   async generateBatchEmbeddings(texts: string[]): Promise<number[][]> {
     if (this.isExternalConfigured && texts.length > 0) {
-      try {
-        const res = await fetch('https://api.openai.com/v1/embeddings', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${this.apiKey}`
-          },
-          body: JSON.stringify({
-            model: this.model,
-            input: texts.map(t => t.slice(0, 8000))
-          })
-        });
+      const res = await fetch('https://api.openai.com/v1/embeddings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${this.apiKey}`
+        },
+        body: JSON.stringify({
+          model: this.model,
+          input: texts.map(t => t.slice(0, 8000))
+        })
+      });
 
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data?.data)) {
-            return data.data.map((item: any) => item.embedding);
-          }
-        }
-      } catch (err) {
-        console.warn('Batch OpenAI embedding failed, using deterministic fallback:', err);
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        console.error(`[EmbeddingService] Batch OpenAI embedding failed (HTTP ${res.status}, model=${this.model}): ${errBody.slice(0, 200)}`);
+        throw new Error(`Batch OpenAI embedding failed (HTTP ${res.status}): silent fallback is disabled`);
       }
+
+      const data = await res.json();
+      if (!Array.isArray(data?.data) || data.data.length !== texts.length) {
+        throw new Error(`Batch OpenAI embedding count mismatch: expected ${texts.length}, got ${data?.data?.length ?? 0}`);
+      }
+      return data.data.map((item: any) => this.assertValidDimensions(item?.embedding));
     }
 
-    return texts.map(t => generateDeterministicEmbedding(t, EMBEDDING_DIMENSION));
+    return texts.map(t => this.assertValidDimensions(generateDeterministicEmbedding(t, EMBEDDING_DIMENSION)));
   }
 }
 

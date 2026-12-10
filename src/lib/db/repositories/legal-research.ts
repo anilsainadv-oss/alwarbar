@@ -765,9 +765,10 @@ export const legalResearchRepository = {
    * Ingestion Batch Jobs (004_legal_ingestion_jobs.sql)
    */
   async getIngestionJobs(): Promise<LegalIngestionJob[]> {
-    if (isSupabaseConfigured && supabase) {
+    const client = supabaseAdmin || supabase;
+    if (isSupabaseConfigured && client) {
       try {
-        const { data, error } = await supabase
+        const { data, error } = await client
           .from('legal_ingestion_jobs')
           .select('*')
           .order('created_at', { ascending: false });
@@ -781,16 +782,38 @@ export const legalResearchRepository = {
   },
 
   async createIngestionJob(
-    job: Omit<LegalIngestionJob, 'id' | 'created_at'>
+    job: Omit<LegalIngestionJob, 'id' | 'created_at'> & {
+      job_type?: string;
+      court_code?: string;
+      items_processed?: number;
+      items_failed?: number;
+    }
   ): Promise<LegalIngestionJob> {
-    if (isSupabaseConfigured && supabase) {
+    const client = supabaseAdmin || supabase;
+    if (isSupabaseConfigured && client) {
       try {
-        const { data, error } = await supabase
+        const { data, error } = await client
           .from('legal_ingestion_jobs')
           .insert(job)
           .select()
           .single();
         if (!error && data) return data as LegalIngestionJob;
+
+        // Compatibility fallback for migration 010 schema (job_type, court_code, status, items_processed, items_failed)
+        if (error && (error.code === 'PGRST204' || /column/i.test(error.message))) {
+          const mapped = {
+            job_type: job.job_type || `${job.collection_method}:${job.source_name || 'ingestion'}`.slice(0, 2000),
+            court_code: job.court_code || (job.source_name?.startsWith('CHECKPOINT:') ? job.source_name : 'COURT'),
+            status: job.status || 'running',
+            items_processed: job.items_processed ?? job.successful_documents ?? 0,
+            items_failed: job.items_failed ?? job.failed_documents ?? 0
+          };
+          const retry = await client.from('legal_ingestion_jobs').insert(mapped).select().single();
+          if (!retry.error && retry.data) return retry.data as LegalIngestionJob;
+          if (retry.error) console.warn('Supabase createIngestionJob (010) error:', retry.error.message);
+        } else if (error) {
+          console.warn('Supabase createIngestionJob error:', error.message);
+        }
       } catch (err) {
         console.warn('Supabase createIngestionJob failed, falling back to localDb:', err);
       }
@@ -801,17 +824,42 @@ export const legalResearchRepository = {
 
   async updateIngestionJob(
     id: string,
-    updates: Partial<LegalIngestionJob>
+    updates: Partial<LegalIngestionJob> & {
+      job_type?: string;
+      court_code?: string;
+      items_processed?: number;
+      items_failed?: number;
+    }
   ): Promise<LegalIngestionJob | null> {
-    if (isSupabaseConfigured && supabase) {
+    const client = supabaseAdmin || supabase;
+    if (isSupabaseConfigured && client) {
       try {
-        const { data, error } = await supabase
+        const { data, error } = await client
           .from('legal_ingestion_jobs')
           .update(updates)
           .eq('id', id)
           .select()
           .single();
         if (!error && data) return data as LegalIngestionJob;
+
+        if (error && (error.code === 'PGRST204' || /column/i.test(error.message))) {
+          const mapped: Record<string, any> = {};
+          if (updates.status !== undefined) mapped.status = updates.status;
+          if (updates.job_type !== undefined) mapped.job_type = updates.job_type;
+          if (updates.items_processed !== undefined || updates.successful_documents !== undefined) {
+            mapped.items_processed = updates.items_processed ?? updates.successful_documents ?? 0;
+          }
+          if (updates.items_failed !== undefined || updates.failed_documents !== undefined) {
+            mapped.items_failed = updates.items_failed ?? updates.failed_documents ?? 0;
+          }
+          if (updates.error_message) {
+            mapped.job_type = `${updates.job_type || 'DATTAM_HCRAJ'} | err: ${updates.error_message}`.slice(0, 2000);
+          }
+          const retry = await client.from('legal_ingestion_jobs').update(mapped).eq('id', id).select().single();
+          if (!retry.error && retry.data) return retry.data as LegalIngestionJob;
+        } else if (error) {
+          console.warn('Supabase updateIngestionJob error:', error.message);
+        }
       } catch (err) {
         console.warn('Supabase updateIngestionJob failed, falling back to localDb:', err);
       }
