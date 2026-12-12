@@ -1748,74 +1748,84 @@ export default function AdminLegalLibraryPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {/* Bulk Multi-Select Toolbar */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-                <label className="flex items-center space-x-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={documents.length > 0 && documents.every(d => selectedDocIds.includes(d.id))}
-                    onChange={e =>
-                      setSelectedDocIds(e.target.checked ? documents.map(d => d.id) : [])
-                    }
-                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span>Select All ({documents.length})</span>
-                  {selectedDocIds.length > 0 && (
-                    <span className="ml-2 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold">
-                      {selectedDocIds.length} selected
-                    </span>
-                  )}
-                </label>
+              {/* Bulk Multi-Select Toolbar (only for unpublished/pending judgments) */}
+              {(() => {
+                const selectableDocs =
+                  activeSection === 'PUBLISHED'
+                    ? []
+                    : documents.filter(d => d.publication_status !== 'published');
+                if (selectableDocs.length === 0) return null;
+                return (
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                    <label className="flex items-center space-x-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={selectableDocs.length > 0 && selectableDocs.every(d => selectedDocIds.includes(d.id))}
+                        onChange={e =>
+                          setSelectedDocIds(e.target.checked ? selectableDocs.map(d => d.id) : [])
+                        }
+                        className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>Select All Unpublished ({selectableDocs.length})</span>
+                      {selectedDocIds.length > 0 && (
+                        <span className="ml-2 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold">
+                          {selectedDocIds.length} selected
+                        </span>
+                      )}
+                    </label>
 
-                {selectedDocIds.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={submittingAction}
-                      onClick={() => handleBulkApprovalAction('approve_and_publish')}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-1 shadow-sm"
-                    >
-                      {submittingAction ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                      <span>Approve &amp; Publish Selected ({selectedDocIds.length})</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={submittingAction}
-                      onClick={() => handleBulkApprovalAction('approve_only')}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm"
-                    >
-                      Approve Only ({selectedDocIds.length})
-                    </button>
-                    <button
-                      type="button"
-                      disabled={submittingAction}
-                      onClick={() => {
-                        setRejectModalDoc(null);
-                        setRejectionReason('');
-                        setBulkRejectOpen(true);
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-1 shadow-sm"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      <span>Reject Selected ({selectedDocIds.length})</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDocIds([])}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold"
-                    >
-                      Clear
-                    </button>
+                    {selectedDocIds.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={submittingAction}
+                          onClick={() => handleBulkApprovalAction('approve_and_publish')}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-1 shadow-sm"
+                        >
+                          {submittingAction ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                          <span>Approve &amp; Publish Selected ({selectedDocIds.length})</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submittingAction}
+                          onClick={() => handleBulkApprovalAction('approve_only')}
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm"
+                        >
+                          Approve Only ({selectedDocIds.length})
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submittingAction}
+                          onClick={() => {
+                            setRejectModalDoc(null);
+                            setRejectionReason('');
+                            setBulkRejectOpen(true);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-1 shadow-sm"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Reject Selected ({selectedDocIds.length})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDocIds([])}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                );
+              })()}
 
               {sortJudgments(documents, sortBy).map(doc => {
                 const isPending = (doc.approval_status || doc.verification_status) === 'pending';
                 const isApproved = doc.approval_status === 'approved' || doc.verification_status === 'verified';
                 const isPublished = doc.publication_status === 'published';
                 const isRejected = doc.approval_status === 'rejected' || doc.verification_status === 'rejected';
-                const isSelected = selectedDocIds.includes(doc.id);
+                const isSelectable = activeSection !== 'PUBLISHED' && !isPublished;
+                const isSelected = isSelectable && selectedDocIds.includes(doc.id);
 
                 return (
                   <div
@@ -1827,13 +1837,15 @@ export default function AdminLegalLibraryPage() {
                     {/* Header Row */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${doc.citation}`}
-                          checked={isSelected}
-                          onChange={() => toggleDocSelection(doc.id)}
-                          className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                        />
+                        {isSelectable && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${doc.citation}`}
+                            checked={isSelected}
+                            onChange={() => toggleDocSelection(doc.id)}
+                            className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                          />
+                        )}
                         <span className="font-mono font-bold text-indigo-700 text-xs bg-indigo-50 px-2.5 py-0.5 rounded border border-indigo-200">
                           {doc.citation}
                         </span>
