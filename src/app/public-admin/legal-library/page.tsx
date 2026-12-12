@@ -163,6 +163,10 @@ export default function AdminLegalLibraryPage() {
   const [auditLogs, setAuditLogs] = useState<JudgmentAuditLog[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
 
+  // Multi-Select Bulk Approval State
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [bulkRejectOpen, setBulkRejectOpen] = useState(false);
+
   // ---------------------------------------------------------------------------
   // Load 6-Hour Court Sync Telemetry
   // ---------------------------------------------------------------------------
@@ -362,10 +366,58 @@ export default function AdminLegalLibraryPage() {
               : 'Reprocessing triggered.';
       setMessage(label);
       setRejectModalDoc(null);
+      setBulkRejectOpen(false);
       setRejectionReason('');
+      setSelectedDocIds([]);
       loadData();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Action failed');
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const toggleDocSelection = (docId: string) => {
+    setSelectedDocIds(prev =>
+      prev.includes(docId) ? prev.filter(id => id !== docId) : [...prev, docId]
+    );
+  };
+
+  const handleBulkApprovalAction = async (
+    action: 'approve_and_publish' | 'approve_only' | 'reject',
+    reason?: string
+  ) => {
+    if (selectedDocIds.length === 0) return;
+    setSubmittingAction(true);
+    setMessage('');
+    setError('');
+    try {
+      const res = await fetch('/api/admin/public/legal-library/approval', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          document_ids: selectedDocIds,
+          action,
+          rejection_reason: reason
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Bulk approval action failed');
+
+      const count = data.count ?? selectedDocIds.length;
+      const label =
+        action === 'approve_and_publish'
+          ? `${count} judgment(s) approved and published to public & AI research.`
+          : action === 'approve_only'
+            ? `${count} judgment(s) approved (saved in draft status).`
+            : `${count} judgment(s) rejected with reason recorded.`;
+      setMessage(label);
+      setBulkRejectOpen(false);
+      setRejectionReason('');
+      setSelectedDocIds([]);
+      loadData();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Bulk action failed');
     } finally {
       setSubmittingAction(false);
     }
@@ -1696,20 +1748,92 @@ export default function AdminLegalLibraryPage() {
             </div>
           ) : (
             <div className="space-y-3">
+              {/* Bulk Multi-Select Toolbar */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                <label className="flex items-center space-x-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={documents.length > 0 && documents.every(d => selectedDocIds.includes(d.id))}
+                    onChange={e =>
+                      setSelectedDocIds(e.target.checked ? documents.map(d => d.id) : [])
+                    }
+                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>Select All ({documents.length})</span>
+                  {selectedDocIds.length > 0 && (
+                    <span className="ml-2 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold">
+                      {selectedDocIds.length} selected
+                    </span>
+                  )}
+                </label>
+
+                {selectedDocIds.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={submittingAction}
+                      onClick={() => handleBulkApprovalAction('approve_and_publish')}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-1 shadow-sm"
+                    >
+                      {submittingAction ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                      <span>Approve &amp; Publish Selected ({selectedDocIds.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submittingAction}
+                      onClick={() => handleBulkApprovalAction('approve_only')}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm"
+                    >
+                      Approve Only ({selectedDocIds.length})
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submittingAction}
+                      onClick={() => {
+                        setRejectModalDoc(null);
+                        setRejectionReason('');
+                        setBulkRejectOpen(true);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-1 shadow-sm"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Reject Selected ({selectedDocIds.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDocIds([])}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {sortJudgments(documents, sortBy).map(doc => {
                 const isPending = (doc.approval_status || doc.verification_status) === 'pending';
                 const isApproved = doc.approval_status === 'approved' || doc.verification_status === 'verified';
                 const isPublished = doc.publication_status === 'published';
                 const isRejected = doc.approval_status === 'rejected' || doc.verification_status === 'rejected';
+                const isSelected = selectedDocIds.includes(doc.id);
 
                 return (
                   <div
                     key={doc.id}
-                    className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-slate-300 transition space-y-3"
+                    className={`bg-white rounded-xl border p-5 shadow-sm transition space-y-3 ${
+                      isSelected ? 'border-indigo-500 ring-1 ring-indigo-200' : 'border-slate-200 hover:border-slate-300'
+                    }`}
                   >
                     {/* Header Row */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
                       <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${doc.citation}`}
+                          checked={isSelected}
+                          onChange={() => toggleDocSelection(doc.id)}
+                          className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                        />
                         <span className="font-mono font-bold text-indigo-700 text-xs bg-indigo-50 px-2.5 py-0.5 rounded border border-indigo-200">
                           {doc.citation}
                         </span>
@@ -1898,23 +2022,32 @@ export default function AdminLegalLibraryPage() {
       )}
 
       {/* ===================================================================== */}
-      {/* MODAL: REJECT JUDGMENT WITH REASON                                    */}
+      {/* MODAL: REJECT JUDGMENT WITH REASON (SINGLE OR BULK)                   */}
       {/* ===================================================================== */}
-      {rejectModalDoc && (
+      {(rejectModalDoc || bulkRejectOpen) && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 text-slate-900 border border-slate-200 space-y-4 text-xs">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="font-serif font-bold text-base text-red-900 flex items-center space-x-2">
                 <XCircle className="w-5 h-5 text-red-600" />
-                <span>Reject Court Precedent</span>
+                <span>{bulkRejectOpen ? `Reject ${selectedDocIds.length} Selected Judgments` : 'Reject Court Precedent'}</span>
               </h3>
-              <button onClick={() => setRejectModalDoc(null)}>
+              <button
+                onClick={() => {
+                  setRejectModalDoc(null);
+                  setBulkRejectOpen(false);
+                }}
+              >
                 <X className="w-4 h-4 text-slate-400" />
               </button>
             </div>
 
             <p className="text-slate-600">
-              Please enter the official reason for rejecting <strong>{rejectModalDoc.citation}</strong>. This record will not be published and the reason will be logged in audit history.
+              {bulkRejectOpen ? (
+                <>Please enter the official reason for rejecting <strong>{selectedDocIds.length} selected judgments</strong>. None of these records will be published and the reason will be logged in audit history.</>
+              ) : (
+                <>Please enter the official reason for rejecting <strong>{rejectModalDoc?.citation}</strong>. This record will not be published and the reason will be logged in audit history.</>
+              )}
             </p>
 
             <div>
@@ -1932,19 +2065,26 @@ export default function AdminLegalLibraryPage() {
             <div className="flex justify-end space-x-2 pt-2 border-t">
               <button
                 type="button"
-                onClick={() => setRejectModalDoc(null)}
+                onClick={() => {
+                  setRejectModalDoc(null);
+                  setBulkRejectOpen(false);
+                }}
                 className="px-4 py-2 border rounded-lg text-slate-700 hover:bg-slate-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={submittingAction || !rejectionReason.trim()}
-                onClick={() => handleApprovalAction(rejectModalDoc.id, 'reject', rejectionReason)}
+                disabled={submittingAction || rejectionReason.trim().length < 3}
+                onClick={() =>
+                  bulkRejectOpen
+                    ? handleBulkApprovalAction('reject', rejectionReason)
+                    : rejectModalDoc && handleApprovalAction(rejectModalDoc.id, 'reject', rejectionReason)
+                }
                 className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-lg font-bold flex items-center space-x-1"
               >
                 {submittingAction ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />}
-                <span>Confirm Rejection</span>
+                <span>{bulkRejectOpen ? `Confirm Reject (${selectedDocIds.length})` : 'Confirm Rejection'}</span>
               </button>
             </div>
           </div>
