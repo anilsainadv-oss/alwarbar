@@ -12,8 +12,14 @@ import { cleanLegalText } from '@/lib/legal-research/chunking';
 import {
   discoverLatestSciJudgments,
   downloadSciPdf,
-  buildSciMetadata
+  buildSciMetadata,
+  type LiveSciCandidate
 } from '@/lib/court-sync/live-sci-source';
+import {
+  listDattamScMetadataKeys,
+  fetchDattamScMetadata,
+  downloadDattamScPdf
+} from '@/lib/court-sync/dattam-sc-source';
 import crypto from 'crypto';
 import https from 'https';
 
@@ -310,19 +316,26 @@ export class CourtSyncService {
       scSyncState.lastSyncAttemptAt = nowIso;
 
       try {
-        // LIVE discovery from the official sci.gov.in "latest judgements" links
-        const discovery = await discoverLatestSciJudgments({ limit: Number(process.env.COURT_SYNC_MAX_PER_RUN) || 20 });
-        if (discovery.error) throw new Error(discovery.error);
+        const scLimit = Number(process.env.COURT_SYNC_MAX_PER_RUN) || 20;
+        const MAX_RUN_MS = (Number(process.env.COURT_SYNC_MAX_RUN_SECONDS) || 40) * 1000;
 
-        const scCandidates = discovery.candidates;
+        let scCandidates: LiveSciCandidate[] = [];
+        let liveSciError: string | null = null;
+        try {
+          const discovery = await discoverLatestSciJudgments({ limit: scLimit });
+          if (discovery.error) {
+            liveSciError = discovery.error;
+          } else {
+            scCandidates = discovery.candidates;
+          }
+        } catch (liveErr: any) {
+          liveSciError = liveErr?.message || 'Live sci.gov.in discovery failed';
+        }
+
         scSyncState.newJudgmentsFound = scCandidates.length;
         let scIngested = 0;
         let scDuplicates = 0;
         let scFailed = 0;
-
-        // Keep each sync request safely under Hostinger/serverless HTTP proxy timeouts (~45-60s).
-        // (Already-saved judgments are skipped by deduplication on subsequent runs.)
-        const MAX_RUN_MS = (Number(process.env.COURT_SYNC_MAX_RUN_SECONDS) || 40) * 1000;
 
         for (const candidate of scCandidates) {
           if (Date.now() - startTime > MAX_RUN_MS) {
@@ -437,7 +450,117 @@ export class CourtSyncService {
           await new Promise(r => setTimeout(r, 1500));
         }
 
-        const allFailed = scCandidates.length > 0 && scFailed === scCandidates.length && scIngested === 0 && scDuplicates === 0;
+        // ---------------------------------------------------------------------
+        // HYBRID CATCH-UP: Dattam Labs AWS S3 (indian-supreme-court-judgments)
+        // Activates automatically if sci.gov.in hit CAPTCHA/errors or missed days
+        // ---------------------------------------------------------------------
+        const shouldRunDattamCatchup =
+          Date.now() - startTime < MAX_RUN_MS - 4000 &&
+          (Boolean(liveSciError) || scFailed > 0 || scIngested < Math.min(scLimit, 5));
+
+        if (shouldRunDattamCatchup) {
+          try {
+            const currentYear = String(new Date().getFullYear());
+            const dattamKeys = await listDattamScMetadataKeys({ year: currentYear, maxKeys: 100 });
+            const remainingBudget = Math.max(1, scLimit - scIngested);
+            let dattamChecked = 0;
+
+            for (const metaKey of dattamKeys) {
+              if (scIngested >= scLimit || dattamChecked >= remainingBudget * 2) break;
+              if (Date.now() - startTime > MAX_RUN_MS) break;
+              dattamChecked++;
+
+              const dCandidate = await fetchDattamScMetadata(metaKey, currentYear);
+              if (!dCandidate) continue;
+
+              const cleanCitation = dCandidate.citation.toLowerCase().trim();
+              const cleanCaseKey = `INSC:${dCandidate.caseNumber.toLowerCase().trim()}`;
+              if (
+                existingSourceUrls.has(dCandidate.s3PdfUrl.toLowerCase().trim()) ||
+                existingCitations.has(cleanCitation) ||
+                existingCaseNumbers.has(cleanCaseKey)
+              ) {
+                skippedDuplicates.push(dCandidate.citation);
+                scDuplicates++;
+                continue;
+              }
+
+              let pdfBuffer: Buffer;
+              try {
+                pdfBuffer = await downloadDattamScPdf(dCandidate.s3PdfKey);
+              } catch {
+                continue;
+              }
+
+              const integrity = validatePdfIntegrity(pdfBuffer);
+              if (!integrity.valid) continue;
+
+              if (existingSha256.has(integrity.sha256.toLowerCase())) {
+                skippedDuplicates.push(dCandidate.citation);
+                scDuplicates++;
+                continue;
+              }
+
+              if (isDryRun) {
+                newlyIngested.push({
+                  id: `dry-run-dattam-${dCandidate.pathId}`,
+                  title: dCandidate.title,
+                  citation: dCandidate.citation,
+                  court: 'Supreme Court of India'
+                });
+                scIngested++;
+                continue;
+              }
+
+              try {
+                const result = await ingestAndIndexLegalDocument({
+                  buffer: pdfBuffer,
+                  filename: `INSC_${dCandidate.pathId}.pdf`,
+                  title: dCandidate.title,
+                  citation: dCandidate.citation,
+                  case_number: dCandidate.caseNumber,
+                  court_level: 'Supreme Court',
+                  court_name: 'Supreme Court of India',
+                  court_code: 'INSC',
+                  bench: null,
+                  judgment_date: dCandidate.judgmentDate,
+                  judge_names: dCandidate.judgeNames,
+                  decision_type: dCandidate.disposalNature || 'Judgment',
+                  source_type: 'automatic',
+                  document_url: dCandidate.s3PdfUrl,
+                  approval_status: 'pending',
+                  verification_status: 'pending',
+                  publication_status: 'draft',
+                  userId: triggeredBy
+                });
+
+                if (result && result.document) {
+                  newlyIngested.push({
+                    id: result.document.id,
+                    title: result.document.title,
+                    citation: result.document.citation,
+                    court: result.document.court_name
+                  });
+                  scIngested++;
+                  existingCitations.add(cleanCitation);
+                  existingCaseNumbers.add(cleanCaseKey);
+                  existingSourceUrls.add(dCandidate.s3PdfUrl.toLowerCase().trim());
+                  existingSha256.add(integrity.sha256.toLowerCase());
+                }
+              } catch (e: any) {
+                failedDownloads.push({ citation: dCandidate.citation, reason: e?.message || 'Dattam SC ingestion failed' });
+                scFailed++;
+              }
+            }
+            scSyncState.newJudgmentsFound += dattamChecked;
+          } catch (dErr: any) {
+            if (liveSciError && scIngested === 0) {
+              throw new Error(`${liveSciError} | Dattam S3 catch-up failed: ${dErr?.message || 'unknown'}`);
+            }
+          }
+        }
+
+        const allFailed = scSyncState.newJudgmentsFound > 0 && scFailed >= scSyncState.newJudgmentsFound && scIngested === 0 && scDuplicates === 0;
         scSyncState.status = allFailed ? 'failed' : 'completed';
         if (!allFailed) scSyncState.lastSuccessfulSyncAt = nowIso;
         scSyncState.successfullyDownloaded = scIngested;
@@ -446,7 +569,9 @@ export class CourtSyncService {
         if (allFailed) {
           scSyncState.lastErrorMessage = `All ${scFailed} downloads failed. First reason: ${failedDownloads[0]?.reason || 'unknown'}`;
         } else if (!scSyncState.lastErrorMessage?.startsWith('Stopped early')) {
-          scSyncState.lastErrorMessage = null;
+          scSyncState.lastErrorMessage = liveSciError && scIngested > 0
+            ? `Live sci.gov.in unavailable (${liveSciError}); synced via Dattam S3 backup.`
+            : null;
         }
       } catch (scErr: any) {
         scSyncState.status = 'failed';
