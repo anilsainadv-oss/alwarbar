@@ -174,7 +174,7 @@ export async function runDattamHcrajPilot(options: DattamPilotOptions = {}): Pro
   const startTime = Date.now();
   const isDryRun = options.dryRun === true;
   const shouldPersistCheckpoint = !isDryRun || options.persistCheckpointInDryRun === true;
-  const maxImport = Math.min(Math.max(1, options.limit ?? 5), 10);
+  const maxImport = Math.min(Math.max(1, options.limit ?? 5), 50);
   const benches: HighCourtBench[] =
     options.benches && options.benches.length > 0 ? options.benches : ['Jaipur', 'Jodhpur'];
   const years: DattamPilotYear[] =
@@ -227,7 +227,7 @@ export async function runDattamHcrajPilot(options: DattamPilotOptions = {}): Pro
   let interrupted = false;
 
   const perBenchCap = Math.max(1, Math.ceil(maxImport / benches.length));
-  const MAX_RUN_MS = 45 * 1000;
+  const MAX_RUN_MS = 240 * 1000;
 
   for (const bench of benches) {
     if (interrupted || imported.length >= maxImport || Date.now() - startTime > MAX_RUN_MS) break;
@@ -270,183 +270,196 @@ export async function runDattamHcrajPilot(options: DattamPilotOptions = {}): Pro
         }
         activeYear = year;
 
-        const continuationToken =
+        let continuationToken: string | undefined =
           prevCheckpoint && prevCheckpoint.year === year && prevCheckpoint.continuationToken
             ? prevCheckpoint.continuationToken
             : undefined;
 
-        const listing = await listDattamHcMetadataKeys({
-          year,
-          bench,
-          continuationToken,
-          maxKeys: 30
-        });
+        let hasMorePages = true;
+        while (
+          hasMorePages &&
+          !interrupted &&
+          imported.length < maxImport &&
+          benchImported < perBenchCap &&
+          Date.now() - startTime <= MAX_RUN_MS
+        ) {
+          const listing = await listDattamHcMetadataKeys({
+            year,
+            bench,
+            continuationToken,
+            maxKeys: 60
+          });
 
-        let processedAllInPage = true;
-        for (const metaKey of listing.keys) {
-          if (options.simulateInterruptAfter && scannedMetadata >= options.simulateInterruptAfter) {
-            interrupted = true;
-            processedAllInPage = false;
-            break;
-          }
-          if (imported.length >= maxImport || benchImported >= perBenchCap || Date.now() - startTime > MAX_RUN_MS) {
-            processedAllInPage = false;
-            break;
-          }
-          scannedMetadata++;
-
-          let candidate: DattamHcCandidate | null = null;
-          try {
-            const rawJson = await fetchDattamHcJson(metaKey);
-            candidate = parseDattamHcMetadata(rawJson, metaKey, year, bench);
-          } catch (e: any) {
-            failures.push({ key: metaKey, reason: e?.message || 'Metadata fetch failed' });
-            continue;
-          }
-
-          if (!candidate || !isSubstantiveJudgmentMetadata(candidate)) {
-            excludedNonJudgments++;
-            if (excludedSamples.length < 10) {
-              excludedSamples.push({
-                key: metaKey,
-                reason: `Non-final or incomplete metadata (disposal=${candidate?.disposalNature || 'none'})`
-              });
+          let processedAllInPage = true;
+          for (const metaKey of listing.keys) {
+            if (options.simulateInterruptAfter && scannedMetadata >= options.simulateInterruptAfter) {
+              interrupted = true;
+              processedAllInPage = false;
+              break;
             }
-            continue;
-          }
-
-          const normKey = normalizeCaseKey(candidate.courtCode, candidate.caseNumber, candidate.judgmentDate);
-          if (
-            existingUrls.has(candidate.s3PdfUrl.toLowerCase()) ||
-            existingCitations.has(candidate.citation.toLowerCase()) ||
-            existingNormalizedKeys.has(normKey)
-          ) {
-            skippedDuplicates++;
-            duplicates.push(candidate.citation);
-            continue;
-          }
-
-          let pdfBuffer: Buffer;
-          try {
-            pdfBuffer = await downloadDattamHcPdf(candidate.s3PdfKey);
-          } catch (e: any) {
-            failures.push({ key: candidate.s3PdfKey, reason: e?.message || 'PDF download failed' });
-            continue;
-          }
-
-          const integrity = validatePdfIntegrity(pdfBuffer);
-          if (!integrity.valid) {
-            failures.push({ key: candidate.s3PdfKey, reason: integrity.error || 'Invalid PDF integrity' });
-            continue;
-          }
-
-          if (existingSha256.has(integrity.sha256.toLowerCase())) {
-            skippedDuplicates++;
-            duplicates.push(`${candidate.citation} [SHA-256 match]`);
-            continue;
-          }
-
-          let cleanedText = '';
-          try {
-            const extraction = await extractDocumentText(pdfBuffer, 'application/pdf', `${candidate.cnr}.pdf`);
-            cleanedText = cleanLegalText(extraction.text || '');
-          } catch (e: any) {
-            failures.push({ key: candidate.s3PdfKey, reason: e?.message || 'Text extraction failed' });
-            continue;
-          }
-
-          if (!isSubstantiveJudgmentText(cleanedText)) {
-            excludedNonJudgments++;
-            if (excludedSamples.length < 10) {
-              excludedSamples.push({
-                key: candidate.s3PdfKey,
-                reason: `Routine/short order (${cleanedText.trim().length} chars)`
-              });
+            if (imported.length >= maxImport || benchImported >= perBenchCap || Date.now() - startTime > MAX_RUN_MS) {
+              processedAllInPage = false;
+              break;
             }
-            continue;
+            scannedMetadata++;
+
+            let candidate: DattamHcCandidate | null = null;
+            try {
+              const rawJson = await fetchDattamHcJson(metaKey);
+              candidate = parseDattamHcMetadata(rawJson, metaKey, year, bench);
+            } catch (e: any) {
+              failures.push({ key: metaKey, reason: e?.message || 'Metadata fetch failed' });
+              continue;
+            }
+
+            if (!candidate || !isSubstantiveJudgmentMetadata(candidate)) {
+              excludedNonJudgments++;
+              if (excludedSamples.length < 10) {
+                excludedSamples.push({
+                  key: metaKey,
+                  reason: `Non-final or incomplete metadata (disposal=${candidate?.disposalNature || 'none'})`
+                });
+              }
+              continue;
+            }
+
+            const normKey = normalizeCaseKey(candidate.courtCode, candidate.caseNumber, candidate.judgmentDate);
+            if (
+              existingUrls.has(candidate.s3PdfUrl.toLowerCase()) ||
+              existingCitations.has(candidate.citation.toLowerCase()) ||
+              existingNormalizedKeys.has(normKey)
+            ) {
+              skippedDuplicates++;
+              duplicates.push(candidate.citation);
+              continue;
+            }
+
+            let pdfBuffer: Buffer;
+            try {
+              pdfBuffer = await downloadDattamHcPdf(candidate.s3PdfKey);
+            } catch (e: any) {
+              failures.push({ key: candidate.s3PdfKey, reason: e?.message || 'PDF download failed' });
+              continue;
+            }
+
+            const integrity = validatePdfIntegrity(pdfBuffer);
+            if (!integrity.valid) {
+              failures.push({ key: candidate.s3PdfKey, reason: integrity.error || 'Invalid PDF integrity' });
+              continue;
+            }
+
+            if (existingSha256.has(integrity.sha256.toLowerCase())) {
+              skippedDuplicates++;
+              duplicates.push(`${candidate.citation} [SHA-256 match]`);
+              continue;
+            }
+
+            let cleanedText = '';
+            try {
+              const extraction = await extractDocumentText(pdfBuffer, 'application/pdf', `${candidate.cnr}.pdf`);
+              cleanedText = cleanLegalText(extraction.text || '');
+            } catch (e: any) {
+              failures.push({ key: candidate.s3PdfKey, reason: e?.message || 'Text extraction failed' });
+              continue;
+            }
+
+            if (!isSubstantiveJudgmentText(cleanedText)) {
+              excludedNonJudgments++;
+              if (excludedSamples.length < 10) {
+                excludedSamples.push({
+                  key: candidate.s3PdfKey,
+                  reason: `Routine/short order (${cleanedText.trim().length} chars)`
+                });
+              }
+              continue;
+            }
+
+            if (isDryRun) {
+              imported.push({
+                id: `dry-run-${candidate.cnr}`,
+                citation: candidate.citation,
+                title: candidate.title,
+                bench: candidate.bench,
+                caseNumber: candidate.caseNumber,
+                judgmentDate: candidate.judgmentDate,
+                s3PdfKey: candidate.s3PdfKey,
+                pdfSha256: integrity.sha256
+              });
+              benchImported++;
+              lastScannedDate = candidate.judgmentDate;
+              lastScannedCnr = candidate.cnr;
+              existingSha256.add(integrity.sha256.toLowerCase());
+              existingUrls.add(candidate.s3PdfUrl.toLowerCase());
+              existingCitations.add(candidate.citation.toLowerCase());
+              existingNormalizedKeys.add(normKey);
+              continue;
+            }
+
+            try {
+              const result = await ingestAndIndexLegalDocument({
+                buffer: pdfBuffer,
+                filename: `${candidate.cnr}_${candidate.judgmentDate}.pdf`,
+                title: candidate.title,
+                case_number: candidate.caseNumber,
+                citation: candidate.citation,
+                diary_number: candidate.cnr,
+                court_level: 'High Court',
+                court_name: 'High Court of Judicature for Rajasthan',
+                court_code: candidate.courtCode,
+                bench: candidate.bench,
+                petitioner: candidate.petitioner,
+                respondent: candidate.respondent,
+                judge_names: candidate.judgeNames,
+                judgment_date: candidate.judgmentDate,
+                decision_type: 'Judgment',
+                judgment_type: 'Judgment',
+                source_type: 'api',
+                document_url: candidate.s3PdfUrl,
+                summary: `Source: Dattam Labs AWS Open Data (s3://indian-high-court-judgments/${candidate.s3PdfKey}, CC-BY-4.0). Disposal: ${candidate.disposalNature}.`,
+                approval_status: 'pending',
+                verification_status: 'pending',
+                publication_status: 'draft',
+                userId: triggeredBy
+              });
+
+              imported.push({
+                id: result.document.id,
+                citation: result.document.citation,
+                title: result.document.title,
+                bench: candidate.bench,
+                caseNumber: candidate.caseNumber,
+                judgmentDate: candidate.judgmentDate,
+                s3PdfKey: candidate.s3PdfKey,
+                r2StorageKey: result.document.r2_storage_key,
+                pdfSha256: result.document.pdf_sha256 || integrity.sha256,
+                chunksIndexed: result.chunksIndexed
+              });
+
+              benchImported++;
+              lastScannedDate = candidate.judgmentDate;
+              lastScannedCnr = candidate.cnr;
+              existingSha256.add(integrity.sha256.toLowerCase());
+              existingUrls.add(candidate.s3PdfUrl.toLowerCase());
+              existingCitations.add(candidate.citation.toLowerCase());
+              existingNormalizedKeys.add(normKey);
+            } catch (e: any) {
+              failures.push({ key: candidate.s3PdfKey, reason: e?.message || 'Ingestion failed' });
+            }
           }
 
-          if (isDryRun) {
-            imported.push({
-              id: `dry-run-${candidate.cnr}`,
-              citation: candidate.citation,
-              title: candidate.title,
-              bench: candidate.bench,
-              caseNumber: candidate.caseNumber,
-              judgmentDate: candidate.judgmentDate,
-              s3PdfKey: candidate.s3PdfKey,
-              pdfSha256: integrity.sha256
-            });
-            benchImported++;
-            lastScannedDate = candidate.judgmentDate;
-            lastScannedCnr = candidate.cnr;
-            existingSha256.add(integrity.sha256.toLowerCase());
-            existingUrls.add(candidate.s3PdfUrl.toLowerCase());
-            existingCitations.add(candidate.citation.toLowerCase());
-            existingNormalizedKeys.add(normKey);
-            continue;
+          if (processedAllInPage) {
+            savedNextToken = listing.nextContinuationToken;
+            continuationToken = listing.nextContinuationToken || undefined;
+            if (!listing.nextContinuationToken) {
+              completedYears.add(year);
+              hasMorePages = false;
+            }
+          } else {
+            if (listing.nextContinuationToken) {
+              savedNextToken = listing.nextContinuationToken;
+            }
+            hasMorePages = false;
           }
-
-          try {
-            const result = await ingestAndIndexLegalDocument({
-              buffer: pdfBuffer,
-              filename: `${candidate.cnr}_${candidate.judgmentDate}.pdf`,
-              title: candidate.title,
-              case_number: candidate.caseNumber,
-              citation: candidate.citation,
-              diary_number: candidate.cnr,
-              court_level: 'High Court',
-              court_name: 'High Court of Judicature for Rajasthan',
-              court_code: candidate.courtCode,
-              bench: candidate.bench,
-              petitioner: candidate.petitioner,
-              respondent: candidate.respondent,
-              judge_names: candidate.judgeNames,
-              judgment_date: candidate.judgmentDate,
-              decision_type: 'Judgment',
-              judgment_type: 'Judgment',
-              source_type: 'api',
-              document_url: candidate.s3PdfUrl,
-              summary: `Source: Dattam Labs AWS Open Data (s3://indian-high-court-judgments/${candidate.s3PdfKey}, CC-BY-4.0). Disposal: ${candidate.disposalNature}.`,
-              approval_status: 'pending',
-              verification_status: 'pending',
-              publication_status: 'draft',
-              userId: triggeredBy
-            });
-
-            imported.push({
-              id: result.document.id,
-              citation: result.document.citation,
-              title: result.document.title,
-              bench: candidate.bench,
-              caseNumber: candidate.caseNumber,
-              judgmentDate: candidate.judgmentDate,
-              s3PdfKey: candidate.s3PdfKey,
-              r2StorageKey: result.document.r2_storage_key,
-              pdfSha256: result.document.pdf_sha256 || integrity.sha256,
-              chunksIndexed: result.chunksIndexed
-            });
-
-            benchImported++;
-            lastScannedDate = candidate.judgmentDate;
-            lastScannedCnr = candidate.cnr;
-            existingSha256.add(integrity.sha256.toLowerCase());
-            existingUrls.add(candidate.s3PdfUrl.toLowerCase());
-            existingCitations.add(candidate.citation.toLowerCase());
-            existingNormalizedKeys.add(normKey);
-          } catch (e: any) {
-            failures.push({ key: candidate.s3PdfKey, reason: e?.message || 'Ingestion failed' });
-          }
-        }
-
-        if (processedAllInPage) {
-          savedNextToken = listing.nextContinuationToken;
-          if (!listing.nextContinuationToken) {
-            completedYears.add(year);
-          }
-        } else if (listing.nextContinuationToken) {
-          // Advance token when interrupted mid-page only if we want next page, or keep current continuationToken to retry remaining keys safely via dedup
-          savedNextToken = listing.nextContinuationToken;
         }
       }
     } finally {

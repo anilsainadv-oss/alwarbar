@@ -15,7 +15,7 @@ export interface DocumentExtractionResult {
   pageCount: number;
   wordCount: number;
   characterCount: number;
-  method: 'docx_openxml' | 'pdf_stream_decoder' | 'plain_text' | 'ocr_pending_scanned';
+  method: 'docx_openxml' | 'pdf_stream_decoder' | 'pdfjs_cmap_decoder' | 'plain_text' | 'ocr_pending_scanned';
   isScanned: boolean;
   ocrStatus: 'completed' | 'unsupported' | 'pending' | 'failed';
   ocrMessage?: string;
@@ -153,6 +153,85 @@ export function extractPdfText(buf: Buffer): { text: string; pageCount: number; 
 }
 
 /**
+ * Detects garbled font-encoded text (e.g. unmapped Identity-H / ToUnicode glyph shifts).
+ * Never silently accepts symbol soup as valid legal prose.
+ */
+export function isGarbledPdfText(text: string): boolean {
+  const trimmed = (text || '').trim();
+  if (trimmed.length < 80) return false;
+
+  const symbols = (trimmed.match(/[!@#$%^&*+=\\|<>~`]/g) || []).length;
+  const symbolRatio = symbols / trimmed.length;
+  const alphaWords = trimmed.split(/\s+/).filter((w) => /^[A-Za-z\u0900-\u097F]{3,}[.,;:)]?$/.test(w));
+
+  // Real legal prose has < 5% raw symbol noise and plenty of 3+ letter words.
+  if (symbolRatio > 0.07 && alphaWords.length < 15) return true;
+  if (trimmed.length > 300 && alphaWords.length < 8) return true;
+  return false;
+}
+
+/**
+ * CMap & Unicode-aware PDF text extractor using Mozilla pdfjs-dist (Node legacy build).
+ * Preserves page boundaries ([Page N]) and line/paragraph breaks via Y-coordinate grouping.
+ */
+export async function extractPdfTextWithCMap(
+  buf: Buffer
+): Promise<{ text: string; pageCount: number; isScanned: boolean; isGarbled: boolean }> {
+  const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const loadingTask = pdfjsLib.getDocument({
+    data: new Uint8Array(buf),
+    useSystemFonts: true,
+    disableFontFace: true,
+    verbosity: 0
+  });
+
+  const pdf = await loadingTask.promise;
+  const pageTexts: string[] = [];
+
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    const lines: string[] = [];
+    let currentLine: string[] = [];
+    let lastY: number | null = null;
+
+    for (const item of tc.items as Array<{ str?: string; transform?: number[]; hasEOL?: boolean }>) {
+      if (typeof item?.str !== 'string') continue;
+      const y = Array.isArray(item.transform) ? Math.round(item.transform[5]) : null;
+      if (lastY !== null && y !== null && Math.abs(y - lastY) > 4 && currentLine.length > 0) {
+        lines.push(currentLine.join(' ').replace(/\s+/g, ' ').trim());
+        currentLine = [];
+      }
+      if (item.str) currentLine.push(item.str);
+      if (item.hasEOL && currentLine.length > 0) {
+        lines.push(currentLine.join(' ').replace(/\s+/g, ' ').trim());
+        currentLine = [];
+      }
+      lastY = y;
+    }
+    if (currentLine.length > 0) {
+      lines.push(currentLine.join(' ').replace(/\s+/g, ' ').trim());
+    }
+
+    const pageBody = lines.filter(Boolean).join('\n');
+    if (pageBody) {
+      pageTexts.push(`[Page ${p}]\n${pageBody}`);
+    }
+  }
+
+  const fullText = pageTexts.join('\n\n').trim();
+  const isGarbled = isGarbledPdfText(fullText);
+  const isScanned = fullText.length < 40;
+
+  return {
+    text: isGarbled ? '' : fullText,
+    pageCount: Math.max(1, pdf.numPages || 1),
+    isScanned,
+    isGarbled
+  };
+}
+
+/**
  * Unified Document Extractor with truthful OCR status
  */
 export async function extractDocumentText(
@@ -177,31 +256,68 @@ export async function extractDocumentText(
     };
   }
 
-  // 2. PDF
+  // 2. PDF (prefer CMap-aware pdfjs-dist; fall back to pure-Node stream parser only if readable)
   if (lowerName.endsWith('.pdf') || mimeType.includes('pdf')) {
-    const pdfResult = extractPdfText(buffer);
-    const words = pdfResult.text.split(/\s+/).filter(Boolean).length;
+    let pdfText = '';
+    let pageCount = 1;
+    let isScanned = true;
+    let isGarbled = false;
+    let method: 'pdfjs_cmap_decoder' | 'pdf_stream_decoder' = 'pdfjs_cmap_decoder';
 
-    if (pdfResult.isScanned) {
-      // Scanned document without embedded text stream
+    try {
+      const cmapResult = await extractPdfTextWithCMap(buffer);
+      pdfText = cmapResult.text;
+      pageCount = cmapResult.pageCount;
+      isScanned = cmapResult.isScanned;
+      isGarbled = cmapResult.isGarbled;
+    } catch {
+      // Fall back to pure-Node stream decoder (e.g. minimal synthetic PDFs in unit tests)
+      const streamResult = extractPdfText(buffer);
+      pageCount = streamResult.pageCount;
+      if (!isGarbledPdfText(streamResult.text)) {
+        pdfText = streamResult.text;
+        isScanned = streamResult.isScanned;
+        method = 'pdf_stream_decoder';
+      } else {
+        isGarbled = true;
+        isScanned = true;
+      }
+    }
+
+    // If pdfjs extracted empty text on a synthetic test PDF, check stream decoder
+    if (isScanned && !isGarbled) {
+      const streamResult = extractPdfText(buffer);
+      if (!streamResult.isScanned && !isGarbledPdfText(streamResult.text)) {
+        pdfText = streamResult.text;
+        pageCount = Math.max(pageCount, streamResult.pageCount);
+        isScanned = false;
+        method = 'pdf_stream_decoder';
+      }
+    }
+
+    const words = pdfText.split(/\s+/).filter(Boolean).length;
+
+    if (isScanned || isGarbled) {
       return {
         text: '',
-        pageCount: pdfResult.pageCount,
+        pageCount,
         wordCount: 0,
         characterCount: 0,
         method: 'ocr_pending_scanned',
         isScanned: true,
         ocrStatus: 'unsupported',
-        ocrMessage: 'Scanned image-only PDF detected. Real OCR engine (Tesseract or Google Cloud Vision) is not configured in environment. File is preserved in vault without claiming false OCR completion.'
+        ocrMessage: isGarbled
+          ? 'PDF text stream uses unmapped/garbled font glyphs. Garbled text was rejected; OCR fallback required.'
+          : 'Scanned image-only PDF detected. Real OCR engine (Tesseract or Google Cloud Vision) is not configured in environment. File is preserved in vault without claiming false OCR completion.'
       };
     }
 
     return {
-      text: pdfResult.text,
-      pageCount: pdfResult.pageCount,
+      text: pdfText,
+      pageCount,
       wordCount: words,
-      characterCount: pdfResult.text.length,
-      method: 'pdf_stream_decoder',
+      characterCount: pdfText.length,
+      method,
       isScanned: false,
       ocrStatus: 'completed'
     };

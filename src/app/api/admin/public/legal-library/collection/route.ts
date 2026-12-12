@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser, assertPublicAdmin } from '@/lib/auth/guards';
-import { 
-  searchRajasthanHighCourt, 
-  importRajasthanJudgmentByUrl, 
-  importRajasthanJudgmentFromBuffer 
+import {
+  searchRajasthanHighCourt,
+  importRajasthanJudgmentByUrl,
+  importRajasthanJudgmentFromBuffer
 } from '@/lib/court-scrapers/rajasthan-high-court';
-import { 
-  searchSupremeCourt, 
-  importSupremeCourtJudgmentByUrl, 
-  importSupremeCourtJudgmentFromBuffer 
+import {
+  searchSupremeCourt,
+  importSupremeCourtJudgmentByUrl,
+  importSupremeCourtJudgmentFromBuffer
 } from '@/lib/court-scrapers/supreme-court';
 import { runAutomatedCourtIngestion } from '@/lib/legal-research/court-crawler';
 import { z } from 'zod';
@@ -17,7 +17,6 @@ export const dynamic = 'force-dynamic';
 
 const searchSchema = z.object({
   court: z.enum(['rajasthan_high_court', 'supreme_court']),
-  // Rajasthan HC params
   bench: z.enum(['Jaipur', 'Jodhpur', 'All']).optional(),
   caseType: z.string().optional(),
   partyName: z.string().optional(),
@@ -29,7 +28,6 @@ const searchSchema = z.object({
   rjjpNumber: z.string().optional(),
   dateFrom: z.string().optional(),
   dateTo: z.string().optional(),
-  // Supreme Court params
   diaryNumber: z.string().optional(),
   caseNumber: z.string().optional(),
   freeText: z.string().optional(),
@@ -44,25 +42,22 @@ export async function POST(req: Request) {
 
     const contentType = req.headers.get('content-type') || '';
 
-    // Handle Multipart PDF File Upload directly from Admin
+    // Multipart PDF upload. Title, citation, case number aur date optional hain,
+    // PDF text se nikale jayenge.
     if (contentType.includes('multipart/form-data')) {
       const formData = await req.formData();
       const file = formData.get('file') as File | null;
       const court = String(formData.get('court') || 'rajasthan_high_court');
-      const title = String(formData.get('title') || '').trim();
-      const citation = String(formData.get('citation') || '').trim();
-      const caseNumber = String(formData.get('case_number') || '').trim();
-      const judgmentDate = String(formData.get('judgment_date') || '').trim();
+      const title = String(formData.get('title') || '').trim() || undefined;
+      const citation = String(formData.get('citation') || '').trim() || undefined;
+      const caseNumber = String(formData.get('case_number') || '').trim() || undefined;
+      const judgmentDate = String(formData.get('judgment_date') || '').trim() || undefined;
       const bench = (formData.get('bench') as any) || 'Jaipur';
       const judgeNamesStr = String(formData.get('judge_names') || '').trim();
       const partiesStr = String(formData.get('parties') || '').trim();
 
       if (!file) {
         return NextResponse.json({ error: 'Original PDF file is required' }, { status: 400 });
-      }
-
-      if (!title || !citation) {
-        return NextResponse.json({ error: 'Case title and citation are required' }, { status: 400 });
       }
 
       const arrayBuffer = await file.arrayBuffer();
@@ -72,13 +67,15 @@ export async function POST(req: Request) {
 
       let doc;
       if (court === 'supreme_court') {
+        // Supreme Court function ko string chahiye, isliye khali string bhejte hain.
+        // Pipeline khali title/citation ko PDF text se bhar deta hai.
         doc = await importSupremeCourtJudgmentFromBuffer({
           buffer,
           filename: file.name,
-          title,
-          citation,
-          caseNumber,
-          judgmentDate,
+          title: title || '',
+          citation: citation || '',
+          caseNumber: caseNumber || '',
+          judgmentDate: judgmentDate || '',
           judgeNames,
           parties,
           adminUserId: user.id
@@ -100,15 +97,14 @@ export async function POST(req: Request) {
 
       return NextResponse.json({
         success: true,
-        message: `Original PDF successfully verified, uploaded to Cloudflare R2, text extracted, and queued in Pending Admin Approval.`,
+        message: 'Original PDF successfully verified, uploaded to Cloudflare R2, text extracted, and queued in Pending Admin Approval.',
         document: doc
       });
     }
 
-    // Handle JSON search or URL import queries
     const body = await req.json();
 
-    // 1. Search Action
+    // 1. Search
     if (body.action === 'search_court') {
       const parseResult = searchSchema.safeParse(body.params || {});
       if (!parseResult.success) {
@@ -150,22 +146,19 @@ export async function POST(req: Request) {
       }
     }
 
-    // 2. URL Import Action
+    // 2. Import by URL
     if (body.action === 'import_by_url') {
       const { court, pdfUrl, title, citation, caseNumber, bench, judgmentDate, judgeNames } = body;
-      if (!pdfUrl || !title || !citation) {
-        return NextResponse.json(
-          { error: 'pdfUrl, title, and citation are required for URL import' },
-          { status: 400 }
-        );
+      if (!pdfUrl) {
+        return NextResponse.json({ error: 'pdfUrl is required for URL import' }, { status: 400 });
       }
 
       let doc;
       if (court === 'supreme_court') {
         doc = await importSupremeCourtJudgmentByUrl({
           pdfUrl,
-          title,
-          citation,
+          title: title || '',
+          citation: citation || '',
           caseNumber,
           judgmentDate,
           judgeNames,
@@ -186,14 +179,14 @@ export async function POST(req: Request) {
 
       return NextResponse.json({
         success: true,
-        message: `Retrieved court copy from URL, verified SHA-256, uploaded to R2, extracted text, and placed in Pending Approval.`,
+        message: 'Retrieved court copy from URL, verified SHA-256, uploaded to R2, extracted text, and placed in Pending Approval.',
         document: doc
       });
     }
 
-    // 3. Automated Daily Court Ingestion Action
+    // 3. Automated sync (manual trigger)
     if (body.action === 'auto_sync_daily') {
-      const autoPublish = body.autoPublish === true; // Mandatory default: FALSE. No automatic publication permitted!
+      const autoPublish = body.autoPublish === true; // Default FALSE: koi auto-publish nahi
       const court = body.court || 'all';
       const syncResult = await runAutomatedCourtIngestion({
         court,

@@ -4,12 +4,12 @@ import { runDattamHcrajPilot } from '@/lib/court-sync/dattam-hcraj-importer';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const pilotRequestSchema = z.object({
   benches: z.array(z.enum(['Jaipur', 'Jodhpur'])).optional(),
   years: z.array(z.enum(['2025', '2026'])).optional(),
-  limit: z.number().int().min(1).max(10).optional(),
+  limit: z.number().int().min(1).max(50).optional(),
   dryRun: z.boolean().optional(),
   simulateInterruptAfter: z.number().int().min(1).max(20).optional(),
   persistCheckpointInDryRun: z.boolean().optional()

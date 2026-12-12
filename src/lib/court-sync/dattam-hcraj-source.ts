@@ -80,17 +80,54 @@ export function isSubstantiveJudgmentMetadata(candidate: DattamHcCandidate): boo
   const disposal = candidate.disposalNature.toUpperCase().trim();
   if (!ALLOWED_FINAL_DISPOSALS.has(disposal)) return false;
   if (!candidate.cnr || !candidate.judgmentDate) return false;
-  if (/adjournment|daily\s+order|cause\s+list/i.test(candidate.title)) return false;
+  const label = `${candidate.caseNumber} ${candidate.title}`;
+  if (/adjournment|daily\s+order|cause\s+list/i.test(label)) return false;
+  // Exclude routine bail, suspension-of-sentence, and interlocutory applications to preserve free-tier storage
+  if (
+    /\b(bail\s+application|anticipatory\s+bail|interim\s+bail|suspension\s+of\s+sentence|stay\s+application|restoration\s+application|recalling\s+application|condonation\s+of\s+delay)\b/i.test(
+      label
+    )
+  ) {
+    return false;
+  }
   return true;
 }
 
 export function isSubstantiveJudgmentText(cleanedText: string): boolean {
-  const len = cleanedText.trim().length;
-  if (len < 1000) return false;
-  // Exclude short routine procedural orders disguised as disposals
-  if (len < 1800 && /\b(list\s+after|put\s+up\s+on|adjourned\s+to|issue\s+notice)\b/i.test(cleanedText)) {
+  const trimmed = cleanedText.trim();
+  const len = trimmed.length;
+  // Require substantive multi-page judgment length (~500+ words); 1-2 page routine orders are typically < 3500 chars
+  if (len < 3500) return false;
+
+  // Reject explicit Rajasthan HC "Order" PDFs (mirroring SC type=j vs type=o)
+  const headerSlice = trimmed.slice(0, 4000);
+  const hasJudgmentHeading = /(?:^|\n)\s*J\s*U\s*D\s*G\s*M\s*E\s*N\s*T\s*(?:\n|$)/i.test(headerSlice);
+  const hasOrderHeading = /(?:^|\n)\s*O\s*R\s*D\s*E\s*R\s*(?:\n|$)/i.test(headerSlice);
+  if (hasOrderHeading && !hasJudgmentHeading) {
     return false;
   }
+
+  // Require an explicit "Judgment" heading (or long reasoned "Judgment / Order" >= 5000 chars)
+  const hasCombinedHeading = /(?:^|\n)\s*Judgment\s*\/\s*Order\s*(?:\n|$)/i.test(headerSlice);
+  if (!hasJudgmentHeading && !(hasCombinedHeading && len >= 5000)) {
+    return false;
+  }
+
+  // Exclude non-merit summary disposals (withdrawn, infructuous, default, routine bail grant)
+  if (
+    len < 6500 &&
+    /\b(dismissed\s+as\s+withdrawn|dismissed\s+for\s+non[- ]prosecution|dismissed\s+in\s+default|rendered\s+infructuous|become\s+infructuous|released\s+on\s+bail)\b/i.test(
+      trimmed
+    )
+  ) {
+    return false;
+  }
+
+  // Exclude routine procedural listing orders
+  if (len < 5000 && /\b(list\s+after|put\s+up\s+on|adjourned\s+to|issue\s+notice)\b/i.test(trimmed)) {
+    return false;
+  }
+
   return true;
 }
 

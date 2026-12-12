@@ -158,9 +158,12 @@ export async function ingestAndIndexLegalDocument(
     throw new Error('Failed to generate any valid chunks from cleaned text.');
   }
 
-  // 5. Batch Embeddings Generation (1536 Dimensions)
+  // 5. Batch Embeddings Generation (1536 Dimensions, RETRIEVAL_DOCUMENT)
   const chunkTexts = chunks.map(c => c.content);
-  const embeddings = await embeddingService.generateBatchEmbeddings(chunkTexts);
+  const embeddings = await embeddingService.generateBatchEmbeddings(chunkTexts, {
+    taskType: 'RETRIEVAL_DOCUMENT'
+  });
+  const activeEmbeddingInfo = embeddingService.getActiveModelInfo();
 
   // 6. Assemble Chunk Rows
   const chunkRows = chunks.map((c, idx) => ({
@@ -169,7 +172,9 @@ export async function ingestAndIndexLegalDocument(
     page_number: c.page_number,
     paragraph_number: c.paragraph_number != null ? String(c.paragraph_number) : undefined,
     token_count: c.token_count,
-    embedding: embeddings[idx] || []
+    embedding: embeddings[idx] || [],
+    embedding_provider: activeEmbeddingInfo.provider,
+    embedding_model: activeEmbeddingInfo.model
   }));
 
   const totalTokens = chunks.reduce((sum, c) => sum + c.token_count, 0);

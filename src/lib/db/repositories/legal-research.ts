@@ -44,8 +44,10 @@ export const legalResearchRepository = {
     const cleanQuery = (query || '').trim();
     if (!cleanQuery) return [];
 
-    // 1. Generate query embedding (1536-dim)
-    const queryEmbedding = await embeddingService.generateEmbedding(cleanQuery);
+    // 1. Generate query embedding (1536-dim, RETRIEVAL_QUERY)
+    const queryEmbedding = await embeddingService.generateEmbedding(cleanQuery, {
+      taskType: 'RETRIEVAL_QUERY'
+    });
 
     // 2. Try Supabase pgvector RPC functions if configured
     if (isSupabaseConfigured && supabase) {
@@ -192,7 +194,9 @@ export const legalResearchRepository = {
   ): Promise<LegalSearchResult[]> {
     const cleanQuery = (query || '').trim();
     if (!cleanQuery) return [];
-    const queryEmbedding = await embeddingService.generateEmbedding(cleanQuery);
+    const queryEmbedding = await embeddingService.generateEmbedding(cleanQuery, {
+      taskType: 'RETRIEVAL_QUERY'
+    });
     if (isSupabaseConfigured && supabase) {
       try {
         const { data, error } = await supabase.rpc('search_legal_chunks', {

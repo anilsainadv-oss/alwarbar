@@ -1,22 +1,10 @@
 /**
- * Official Rajasthan High Court Source Connector
- * Target: https://hcraj.nic.in/cishcraj-jp/JudgementFilters/ (Jaipur Bench)
- *         https://hcraj.nic.in/cishcraj-jod/JudgementFilters/ (Jodhpur Principal Seat)
- * 
- * Supports:
- * - Date Range (from / to)
- * - Bench (Jaipur / Jodhpur)
- * - Case Type (Criminal Appeal, Bail, Writ, Reference, etc.)
- * - Party Name (Petitioner / Respondent)
- * - Advocate Name
- * - Judge Name
- * - Decision Type (Judgment / Order / Reportable)
- * - Citation / RJJP Number
+ * Official Rajasthan High Court Source Connector (updated)
+ * Target: https://hcraj.nic.in/cishcraj-jp/JudgementFilters/ (Jaipur)
+ *         https://hcraj.nic.in/cishcraj-jod/JudgementFilters/ (Jodhpur)
  */
 
-import { validatePdfIntegrity, uploadPdfToR2, generateR2StorageKey, isR2Configured } from '../storage/r2-client';
-import { extractDocumentText } from '../ai/document-parser';
-import { cleanLegalText } from '../legal-research/chunking';
+import { validatePdfIntegrity } from '../storage/r2-client';
 import { ingestAndIndexLegalDocument } from '../legal-research/indexing-pipeline';
 import { legalResearchRepository } from '../db/repositories/legal-research';
 import type { LegalDocument, HighCourtBench } from '@/types/legal-research';
@@ -73,7 +61,7 @@ export interface RajasthanSearchResponse {
 }
 
 /**
- * Legitimate Query Builder & Scraper for Rajasthan High Court JudgementFilters
+ * Local database me search (live portal search abhi nahi hai)
  */
 export async function searchRajasthanHighCourt(
   params: RajasthanHighCourtSearchParams
@@ -85,12 +73,10 @@ export async function searchRajasthanHighCourt(
 
   const candidates: OfficialCourtJudgmentCandidate[] = [];
 
-  // Query existing database precedents first to detect if citation already known
   const existingDocs = await legalResearchRepository.getDocuments({
     court_level: 'High Court'
   });
 
-  // Filter existing pool by search params
   const matchedExisting = existingDocs.filter(d => {
     if (params.bench && params.bench !== 'All' && d.bench !== params.bench) return false;
     if (params.caseType && !(d.case_type || d.case_number || '').toLowerCase().includes(params.caseType.toLowerCase())) return false;
@@ -120,19 +106,18 @@ export async function searchRajasthanHighCourt(
       petitioner: Array.isArray(doc.parties) ? doc.parties[0] : (doc.parties || doc.title.split(' v. ')[0]),
       respondent: Array.isArray(doc.parties) ? doc.parties[1] : (doc.parties || doc.title.split(' v. ')[1]),
       judgeNames: Array.isArray(doc.judge_names) ? doc.judge_names : [doc.judge_names || "Hon'ble Court"],
-      judgmentDate: doc.judgment_date || '2026-11-01',
+      judgmentDate: doc.judgment_date || '',
       citation: doc.citation,
       reportableStatus: doc.reportable_status ?? true,
       decisionType: (doc.decision_type as any) || 'Judgment',
       officialSourceUrl: doc.original_source_url || doc.document_url || baseUrl,
-      officialPdfUrl: doc.document_url || `${baseUrl}download?id=${encodeURIComponent(doc.id)}`,
+      officialPdfUrl: doc.document_url || undefined,
       summary: doc.summary,
       fullText: doc.full_text,
       requiresManualCaptcha: false
     });
   }
 
-  // Attempt live connection with genuine headers
   let challengedByCaptcha = false;
   let captchaMessage: string | undefined;
 
@@ -153,14 +138,12 @@ export async function searchRajasthanHighCourt(
 
     if (res.ok) {
       const html = await res.text();
-      // Check if official portal presented Captcha challenge
       if (html.includes('captcha') || html.includes('Captcha') || html.includes('security code')) {
         challengedByCaptcha = true;
         captchaMessage = 'Rajasthan High Court portal requires optical CAPTCHA verification for direct search queries.';
       }
     }
   } catch {
-    // Graceful network timeout / offline fallback
     challengedByCaptcha = true;
     captchaMessage = 'Direct portal query timed out or is protected. Use the Manual Import / PDF URL option below.';
   }
@@ -179,15 +162,15 @@ export async function searchRajasthanHighCourt(
 }
 
 /**
- * Functional Manual / URL Import for Rajasthan High Court Judgments
- * Downloads genuine official PDF, validates integrity, extracts full text, uploads to R2,
- * creates chunks and embeds, and places in PENDING ADMIN APPROVAL.
+ * Manual PDF import. Pipeline hi R2 upload, text extraction, metadata,
+ * chunks aur Pending entry karta hai. Title/citation/date optional hain,
+ * PDF text se nikale jayenge.
  */
 export async function importRajasthanJudgmentFromBuffer(params: {
   buffer: Buffer;
   filename?: string;
-  title: string;
-  citation: string;
+  title?: string;
+  citation?: string;
   caseNumber?: string;
   bench?: HighCourtBench | null;
   judgmentDate?: string;
@@ -203,81 +186,42 @@ export async function importRajasthanJudgmentFromBuffer(params: {
     throw new Error(`Invalid PDF: ${integrity.error}`);
   }
 
-  const benchStr = params.bench || (params.title.toLowerCase().includes('jodhpur') ? 'Jodhpur' : 'Jaipur');
-  const courtName = `High Court of Judicature for Rajasthan, Bench at ${benchStr}`;
-  const courtCode = benchStr === 'Jodhpur' ? 'HCRAJ-JD' : 'HCRAJ-JP';
+  const bench: 'Jaipur' | 'Jodhpur' = params.bench === 'Jodhpur' ? 'Jodhpur' : 'Jaipur';
+  const courtName = `High Court of Judicature for Rajasthan, Bench at ${bench}`;
 
-  // 1. Storage Key
-  const r2Key = generateR2StorageKey({
-    courtCode,
-    year: params.judgmentDate?.slice(0, 4) || new Date().getFullYear(),
-    caseNumber: params.caseNumber || params.citation,
-    sha256: integrity.sha256
-  });
-
-  // 2. Upload to Cloudflare R2 if configured
-  if (isR2Configured()) {
-    await uploadPdfToR2({
-      buffer: params.buffer,
-      key: r2Key,
-      metadata: {
-        citation: params.citation,
-        court: courtName,
-        sha256: integrity.sha256
-      }
-    });
-  }
-
-  // 3. Extract Full Text
-  const extraction = await extractDocumentText(params.buffer, 'application/pdf', params.filename || 'judgment.pdf');
-  const cleanedText = cleanLegalText(extraction.text);
-
-  if (!cleanedText || cleanedText.length < 50) {
-    throw new Error('Extracted judgment text is empty or could not be parsed.');
-  }
-
-  // 4. Ingest and vector-index with MANDATORY PENDING APPROVAL
   const result = await ingestAndIndexLegalDocument({
     buffer: params.buffer,
-    filename: params.filename || `${params.citation.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`,
+    filename: params.filename || 'judgment.pdf',
     mimeType: 'application/pdf',
-    rawText: cleanedText,
-    title: params.title,
-    citation: params.citation,
-    case_number: params.caseNumber,
+    title: params.title || undefined,
+    citation: params.citation || undefined,
+    case_number: params.caseNumber || undefined,
     court_level: 'High Court',
     court_name: courtName,
-    bench: benchStr,
-    judgment_date: params.judgmentDate || new Date().toISOString().slice(0, 10),
+    bench,
+    judgment_date: params.judgmentDate || undefined,
     judge_names: params.judgeNames,
     parties: params.parties,
-    legal_subjects: params.legalSubjects || ['Civil & Criminal Law'],
-    statutes: params.statutes || ['Constitution of India'],
-    source_type: 'automatic',
-    document_url: params.officialSourceUrl || `https://hcraj.nic.in/`,
-    verification_status: 'pending', // NON-NEGOTIABLE: MUST BE PENDING
-    publication_status: 'draft',    // NON-NEGOTIABLE: CANNOT BE PUBLISHED
-    userId: params.adminUserId
-  });
-
-  // Record audit log
-  await legalResearchRepository.recordAuditLog({
-    document_id: result.document.id,
-    action: 'submitted_for_approval',
-    performed_by: params.adminUserId,
-    notes: `Rajasthan High Court official judgment imported (${params.citation}) with SHA-256: ${integrity.sha256}. Awaiting Admin Verification.`
+    statutes: params.statutes,
+    legal_subjects: params.legalSubjects,
+    source_type: 'manual',
+    document_url: params.officialSourceUrl || undefined,
+    approval_status: 'pending',
+    publication_status: 'draft',
+    userId: params.adminUserId,
+    userRole: 'public_admin'
   });
 
   return result.document;
 }
 
 /**
- * Import by URL: Fetches official court copy from URL and runs ingestion
+ * URL se PDF lekar manual import jaisa hi process.
  */
 export async function importRajasthanJudgmentByUrl(params: {
   pdfUrl: string;
-  title: string;
-  citation: string;
+  title?: string;
+  citation?: string;
   caseNumber?: string;
   bench?: HighCourtBench | null;
   judgmentDate?: string;
@@ -294,12 +238,11 @@ export async function importRajasthanJudgmentByUrl(params: {
     throw new Error(`Failed to retrieve official court PDF from URL: HTTP ${res.status}`);
   }
 
-  const arrayBuffer = await res.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
+  const buffer = Buffer.from(await res.arrayBuffer());
 
   return await importRajasthanJudgmentFromBuffer({
     buffer,
-    filename: params.pdfUrl.split('/').pop() || `${params.citation}.pdf`,
+    filename: params.pdfUrl.split('/').pop() || 'judgment.pdf',
     title: params.title,
     citation: params.citation,
     caseNumber: params.caseNumber,
