@@ -20,6 +20,7 @@ import {
   fetchDattamScMetadata,
   downloadDattamScPdf
 } from '@/lib/court-sync/dattam-sc-source';
+import { runDattamHcrajPilot } from '@/lib/court-sync/dattam-hcraj-importer';
 import crypto from 'crypto';
 import https from 'https';
 
@@ -580,34 +581,54 @@ export class CourtSyncService {
     }
 
     // -------------------------------------------------------------------------
-    // SYNC RAJASTHAN HIGH COURT (HCRAJ-JP / HCRAJ-JD)
+    // SYNC RAJASTHAN HIGH COURT (HCRAJ-JP / HCRAJ-JD via Dattam S3 Open Data)
     // -------------------------------------------------------------------------
     if (courtChoice === 'all' || courtChoice === 'rajasthan_high_court') {
       hcSyncState.status = 'running';
       hcSyncState.lastSyncAttemptAt = nowIso;
 
       try {
-        // Probe official portal. We never bypass or "solve" its CAPTCHA.
+        // Probe official portal for telemetry only (never bypass CAPTCHA)
         const hcProbe = await probeHttps('https://hcraj.nic.in/cishcraj-jp/');
         hcSyncState.captchaDetected = hcProbe.hasCaptcha;
-        hcSyncState.newJudgmentsFound = 0;
-        hcSyncState.successfullyDownloaded = 0;
-        hcSyncState.duplicateRecords = 0;
-        hcSyncState.failedDownloads = 0;
 
-        if (hcProbe.hasCaptcha) {
-          hcSyncState.status = 'challenged';
-          hcSyncState.lastErrorMessage =
-            'Rajasthan High Court portal requires CAPTCHA. Automatic fetch is not possible; use Admin > Legal Library > manual PDF import.';
-        } else if (!hcProbe.reachable) {
-          hcSyncState.status = 'failed';
-          hcSyncState.lastErrorMessage = 'Rajasthan High Court portal not reachable.';
-        } else {
-          // No live HC connector is implemented yet. Do NOT fabricate judgments.
-          hcSyncState.status = 'idle';
-          hcSyncState.lastErrorMessage =
-            'No automatic High Court source configured yet. Use manual PDF import.';
+        // Run resumable Dattam Labs S3 Final-Judgment-only sync (2026, Jaipur & Jodhpur)
+        const hcLimit = Math.min(Number(process.env.HCRAJ_CRON_MAX_PER_RUN) || 5, 10);
+        const hcRes = await runDattamHcrajPilot({
+          benches: ['Jaipur', 'Jodhpur'],
+          years: ['2026'],
+          limit: hcLimit,
+          dryRun: isDryRun,
+          triggeredBy
+        });
+
+        for (const doc of hcRes.imported || []) {
+          newlyIngested.push({
+            id: doc.id,
+            title: doc.title,
+            citation: doc.citation,
+            court: `Rajasthan High Court (${doc.bench})`
+          });
         }
+        for (const dup of hcRes.duplicates || []) {
+          skippedDuplicates.push(dup);
+        }
+        for (const fail of hcRes.failures || []) {
+          failedDownloads.push({ citation: fail.key, reason: fail.reason });
+        }
+
+        hcSyncState.newJudgmentsFound =
+          (hcRes.summary?.importedCount || 0) +
+          (hcRes.summary?.skippedDuplicates || 0) +
+          (hcRes.summary?.failedCount || 0);
+        hcSyncState.successfullyDownloaded = hcRes.summary?.importedCount || 0;
+        hcSyncState.duplicateRecords = hcRes.summary?.skippedDuplicates || 0;
+        hcSyncState.failedDownloads = hcRes.summary?.failedCount || 0;
+        hcSyncState.status = 'completed';
+        hcSyncState.lastSuccessfulSyncAt = nowIso;
+        hcSyncState.lastErrorMessage = hcProbe.hasCaptcha
+          ? 'hcraj.nic.in CAPTCHA active; synced Final Judgments via Dattam S3.'
+          : null;
       } catch (hcErr: any) {
         hcSyncState.status = 'failed';
         hcSyncState.lastErrorMessage = hcErr?.message || 'Rajasthan High Court sync failed';
