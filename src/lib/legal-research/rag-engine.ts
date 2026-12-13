@@ -278,15 +278,20 @@ export async function askLegalResearchAssistant(
 
   // 2. Check if external AI provider (Gemini or OpenAI) is configured
   const aiProvider = process.env.AI_PROVIDER || 'demo';
-  const aiApiKey = process.env.AI_API_KEY || process.env.OPENAI_API_KEY || '';
+  const aiApiKey = process.env.AI_API_KEY || process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY || '';
 
   if (aiApiKey && aiApiKey.length > 5 && aiProvider !== 'demo') {
     try {
       const prompt = buildGroundTruthPrompt(query, retrievedResults, language, history);
 
       if (aiProvider === 'gemini') {
+        const configuredModel = (process.env.AI_MODEL_NAME || '').trim();
+        const geminiModel =
+          !configuredModel || configuredModel === 'gemini-1.5-flash' || configuredModel === 'gemini-2.5-flash'
+            ? 'gemini-flash-latest'
+            : configuredModel;
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${aiApiKey}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(aiApiKey)}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -310,10 +315,13 @@ export async function askLegalResearchAssistant(
               query,
               warning_disclaimer: language === 'hi' ? STATUTORY_DISCLAIMER_HI : STATUTORY_DISCLAIMER_EN,
               is_offline_demo: false,
-              provider: 'google_gemini_1.5_flash',
+              provider: `google_${geminiModel.replace(/[^a-z0-9]+/gi, '_')}`,
               created_at: new Date().toISOString()
             };
           }
+        } else {
+          const errTxt = await res.text().catch(() => '');
+          console.warn(`[RAG] Gemini ${geminiModel} failed (HTTP ${res.status}): ${errTxt.slice(0, 200)}`);
         }
       }
     } catch (err) {
