@@ -32,7 +32,7 @@ function AILegalResearchDashboardContent() {
   // ==========================================
   // SEARCH STATE
   // ==========================================
-  const [searchQuery, setSearchQuery] = useState('Grounds for regular bail under Section 480 BNSS 2023 for non-bailable offences');
+  const [searchQuery, setSearchQuery] = useState('Civil Appeal Rajasthan High Court');
   const [courtFilter, setCourtFilter] = useState<CourtLevel | 'ALL'>('ALL');
   const [yearFilter, setYearFilter] = useState<string>('ALL');
   const [subjectFilter, setSubjectFilter] = useState<string>('ALL');
@@ -91,13 +91,13 @@ function AILegalResearchDashboardContent() {
   const [downloadSuccessId, setDownloadSuccessId] = useState<string | null>(null);
   const [selectedJudgment, setSelectedJudgment] = useState<FullJudgmentRecord | null>(null);
 
-  // Quick suggestion pills
+  // Quick suggestion pills (grounded in live SC & Rajasthan HC judgments)
   const SUGGESTION_PILLS = [
-    { label: '(2022) 10 SCC 51 — Satender Antil (Bail)', query: '(2022) 10 SCC 51' },
-    { label: 'Section 482 BNSS / 438 CrPC Anticipatory Bail', query: 'Section 482 BNSS anticipatory bail procedure' },
-    { label: 'Section 53 Rajasthan Tenancy Act — Co-sharer Injunction', query: 'injunction against co-sharer in joint agricultural land partition Section 212' },
-    { label: 'Section 63 BSA / 65B Evidence Act Certificate', query: 'certificate under section 65B electronic evidence call records' },
-    { label: 'Section 139 NI Act Cheque Dishonour Presumption', query: 'cheque dishonour presumption under section 139 NI Act' }
+    { label: 'Civil First Appeal & Injunction (HCRAJ)', query: 'Civil First Appeal Rajasthan High Court' },
+    { label: 'Motor Vehicles Territorial Jurisdiction (SC)', query: 'Motor Vehicles Act territorial jurisdiction MACT' },
+    { label: 'Criminal Appeal & Conviction (HCRAJ)', query: 'Criminal Appeal Rajasthan High Court' },
+    { label: 'Civil Writ Petition (Rajasthan HC)', query: 'Civil Writ Petition Rajasthan High Court' },
+    { label: 'Supreme Court 2026 Precedents (INSC)', query: 'Supreme Court of India 2026' }
   ];
 
   // -------------------------------------------------------------
@@ -547,35 +547,59 @@ function AILegalResearchDashboardContent() {
         <div className="space-y-6">
           {/* Search Box */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <p className="text-xs text-slate-600 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>
+                {locale === 'hi'
+                  ? 'कोई भी कानूनी सवाल हिंदी या अंग्रेजी में लिखें — "Search" से जुड़े हुए फैसले देखें या "Ask AI" से सीधा कानूनी विश्लेषण पाएं।'
+                  : 'Type any legal topic or question in English or Hindi — click "Search" for matching judgments or "Ask AI" for an instant Gemini legal answer.'}
+              </span>
+            </p>
             <form 
               onSubmit={(e) => { e.preventDefault(); executeSearch(searchQuery); }} 
-              className="relative flex items-center"
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
             >
-              <Search className="w-5 h-5 text-slate-400 absolute left-4 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={locale === 'hi' ? 'निर्णय, उद्धरण (Citation) अथवा विधिक प्रश्न दर्ज करें...' : 'Search citations, case names, or legal questions (e.g., (2022) 10 SCC 51, 482 BNSS bail)...'}
-                className="w-full pl-11 pr-32 py-3 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition"
-              />
-              <button
-                type="submit"
-                disabled={searchLoading}
-                className="absolute right-2 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-amber-400 rounded-lg text-xs font-semibold flex items-center space-x-1.5 shadow transition disabled:opacity-50"
-              >
-                {searchLoading ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
-                    <span>Searching...</span>
-                  </>
-                ) : (
-                  <>
-                    <Search className="w-3.5 h-3.5" />
-                    <span>{locale === 'hi' ? 'खोजें' : 'Search'}</span>
-                  </>
-                )}
-              </button>
+              <div className="relative flex-1 flex items-center">
+                <Search className="w-5 h-5 text-slate-400 absolute left-4 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={locale === 'hi' ? 'निर्णय, उद्धरण (Citation) अथवा विधिक प्रश्न दर्ज करें...' : 'Search case title, citation, or ask a legal question...'}
+                  className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition"
+                />
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="submit"
+                  disabled={searchLoading}
+                  className="flex-1 sm:flex-none px-4 py-3 bg-slate-900 hover:bg-slate-800 text-amber-400 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 shadow transition disabled:opacity-50"
+                >
+                  {searchLoading ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                      <span>Searching...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Search className="w-3.5 h-3.5" />
+                      <span>{locale === 'hi' ? 'खोजें (Search)' : 'Search'}</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={assistantLoading || !searchQuery.trim()}
+                  onClick={() => {
+                    setActiveTab('assistant');
+                    executeAssistantQuery(searchQuery);
+                  }}
+                  className="flex-1 sm:flex-none px-4 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 shadow transition disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{locale === 'hi' ? 'AI से पूछें' : 'Ask AI'}</span>
+                </button>
+              </div>
             </form>
 
             {/* Intent Indicator & Suggestion Pills */}

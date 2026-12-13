@@ -65,7 +65,21 @@ ${contextPassages || 'No matching precedent retrieved for this inquiry.'}
 USER'S LEGAL RESEARCH INQUIRY:
 "${query}"
 
-Provide your structured legal analysis strictly in valid JSON format matching the RAGLegalResponse interface.`;
+Provide your structured legal analysis strictly in valid JSON format with these exact keys:
+{
+  "direct_legal_answer": "Clear, concise legal answer grounded strictly in the retrieved precedents above.",
+  "legal_principles": ["Key legal principle 1", "Key legal principle 2"],
+  "applicable_statutes": [
+    { "act": "Act Name", "section": "Section/Article", "relevance": "How it applies" }
+  ],
+  "relevant_judgments": [
+    { "id": "document_id if known", "title": "Case Title", "citation": "Official Citation", "court": "Court Name", "date": "YYYY-MM-DD", "ratio_decidendi": "Core legal holding from this judgment", "relevance_note": "Why this judgment is relevant" }
+  ],
+  "supporting_paragraphs": [
+    { "citation": "Official Citation", "paragraph_number": "1", "page_number": 1, "excerpt": "Brief verbatim or close quote from the context" }
+  ],
+  "practical_considerations": ["Practical courtroom guidance for an advocate"]
+}`;
 }
 
 /**
@@ -310,8 +324,30 @@ export async function askLegalResearchAssistant(
           const rawReply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
           if (rawReply) {
             const parsed = JSON.parse(rawReply);
+            const directAnswer =
+              parsed.direct_legal_answer ||
+              parsed.answer ||
+              parsed.summary ||
+              'Analysis generated from verified precedents.';
+            const fallbackJudgments: CaseCitationReference[] = retrievedResults.slice(0, 4).map(r => ({
+              id: r.document_id,
+              title: r.title,
+              citation: r.citation,
+              court: r.court_name,
+              date: r.judgment_date,
+              ratio_decidendi: r.snippet ? r.snippet.slice(0, 180) + '...' : 'Matched precedent',
+              relevance_note: r.snippet ? r.snippet.slice(0, 180) + '...' : 'Matched precedent'
+            }));
             return {
-              ...parsed,
+              direct_legal_answer: directAnswer,
+              legal_principles: Array.isArray(parsed.legal_principles) ? parsed.legal_principles : [],
+              applicable_statutes: Array.isArray(parsed.applicable_statutes) ? parsed.applicable_statutes : [],
+              relevant_judgments:
+                Array.isArray(parsed.relevant_judgments) && parsed.relevant_judgments.length > 0
+                  ? parsed.relevant_judgments
+                  : fallbackJudgments,
+              supporting_paragraphs: Array.isArray(parsed.supporting_paragraphs) ? parsed.supporting_paragraphs : [],
+              practical_considerations: Array.isArray(parsed.practical_considerations) ? parsed.practical_considerations : [],
               query,
               warning_disclaimer: language === 'hi' ? STATUTORY_DISCLAIMER_HI : STATUTORY_DISCLAIMER_EN,
               is_offline_demo: false,
