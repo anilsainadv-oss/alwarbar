@@ -334,6 +334,15 @@ export default function AdminLegalLibraryPage() {
   // ---------------------------------------------------------------------------
   // Approval Actions
   // ---------------------------------------------------------------------------
+  const parseJsonSafe = async (res: Response) => {
+    const raw = await res.text();
+    try {
+      return JSON.parse(raw);
+    } catch {
+      throw new Error(`Server returned HTTP ${res.status} (non-JSON response)`);
+    }
+  };
+
   const handleApprovalAction = async (
     docId: string,
     action: 'approve_and_publish' | 'approve_only' | 'reject' | 'save_draft' | 'reprocess',
@@ -352,7 +361,7 @@ export default function AdminLegalLibraryPage() {
           rejection_reason: reason
         })
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (!res.ok) throw new Error(data.error || 'Approval action failed');
       
       const label = action === 'approve_and_publish' 
@@ -392,25 +401,32 @@ export default function AdminLegalLibraryPage() {
     setMessage('');
     setError('');
     try {
-      const res = await fetch('/api/admin/public/legal-library/approval', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          document_ids: selectedDocIds,
-          action,
-          rejection_reason: reason
-        })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Bulk approval action failed');
+      // Process in batches of 15 to avoid Hostinger/reverse-proxy 504 HTML timeouts on large selections
+      const BATCH_SIZE = 15;
+      let totalApplied = 0;
+      for (let i = 0; i < selectedDocIds.length; i += BATCH_SIZE) {
+        const batch = selectedDocIds.slice(i, i + BATCH_SIZE);
+        setMessage(`Processing ${Math.min(i + batch.length, selectedDocIds.length)} / ${selectedDocIds.length} judgments...`);
+        const res = await fetch('/api/admin/public/legal-library/approval', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            document_ids: batch,
+            action,
+            rejection_reason: reason
+          })
+        });
+        const data = await parseJsonSafe(res);
+        if (!res.ok) throw new Error(data.error || 'Bulk approval action failed');
+        totalApplied += data.count ?? batch.length;
+      }
 
-      const count = data.count ?? selectedDocIds.length;
       const label =
         action === 'approve_and_publish'
-          ? `${count} judgment(s) approved and published to public & AI research.`
+          ? `${totalApplied} judgment(s) approved and published to public & AI research.`
           : action === 'approve_only'
-            ? `${count} judgment(s) approved (saved in draft status).`
-            : `${count} judgment(s) rejected with reason recorded.`;
+            ? `${totalApplied} judgment(s) approved (saved in draft status).`
+            : `${totalApplied} judgment(s) rejected with reason recorded.`;
       setMessage(label);
       setBulkRejectOpen(false);
       setRejectionReason('');
