@@ -23,7 +23,7 @@ const requestSchema = z.object({
     .optional()
 });
 
-export type JudgmentSectionRole =
+type JudgmentSectionRole =
   | 'facts'
   | 'issues'
   | 'petitioner_arguments'
@@ -33,7 +33,7 @@ export type JudgmentSectionRole =
   | 'court_reasoning'
   | 'conclusion';
 
-export interface JudgmentAnalysisResult {
+interface JudgmentAnalysisResult {
   held_en: string;
   held_hi: string;
   relief_outcome: string;
@@ -47,7 +47,7 @@ export interface JudgmentAnalysisResult {
 
 const analysisCache = new Map<string, JudgmentAnalysisResult>();
 
-export function splitJudgmentIntoParagraphs(fullText: string): string[] {
+function splitJudgmentIntoParagraphs(fullText: string): string[] {
   const clean = (fullText || '').replace(/\r\n/g, '\n').trim();
   if (!clean) return [];
   // Split on double newlines or numbered legal paragraphs / [Page N] markers
