@@ -19,6 +19,7 @@ import type {
   CourtLevel 
 } from '@/types/legal-research';
 import { JUDGMENT_REGISTRY, findJudgmentByCitation, type FullJudgmentRecord } from '@/lib/precedents/judgment-store';
+import JudgmentAIReaderModal from '@/components/legal-research/JudgmentAIReaderModal';
 
 function AILegalResearchDashboardContent() {
   const { t, locale } = useLanguage();
@@ -1447,125 +1448,16 @@ function AILegalResearchDashboardContent() {
       )}
 
       {/* ========================================================= */}
-      {/* MODAL 2: FULL JUDGMENT VIEWER MODAL                        */}
+      {/* MODAL 2: NEXT-GEN JUDGMENT AI READER MODAL                */}
       {/* ========================================================= */}
       {selectedJudgment && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200">
-            {/* Modal Header */}
-            <div className="p-5 border-b border-slate-200 flex items-start justify-between bg-slate-900 text-white rounded-t-2xl">
-              <div className="space-y-1">
-                <div className="flex items-center space-x-2">
-                  <span className="bg-amber-400 text-slate-900 font-serif font-bold text-xs px-2.5 py-0.5 rounded">
-                    {selectedJudgment.citation}
-                  </span>
-                  <span className="text-xs text-slate-300">
-                    {selectedJudgment.court}
-                  </span>
-                </div>
-                <h3 className="font-serif font-bold text-lg text-white">
-                  {selectedJudgment.case_title}
-                </h3>
-                <p className="text-xs text-slate-400">
-                  Bench: {selectedJudgment.bench} • Date: {selectedJudgment.decision_date}
-                </p>
-              </div>
-
-              <div className="flex items-center space-x-2 shrink-0">
-                <button
-                  onClick={() => handleDownloadPdf(selectedJudgment.citation, selectedJudgment.case_title)}
-                  disabled={downloadingId === selectedJudgment.citation}
-                  className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs flex items-center space-x-1.5 shadow transition disabled:opacity-50"
-                  title="Download Original Certified Court Judgment PDF"
-                >
-                  {downloadingId === selectedJudgment.citation ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                  ) : (
-                    <Download className="w-3.5 h-3.5 text-white" />
-                  )}
-                  <span>{locale === 'hi' ? 'मूल फैसला PDF' : 'Original PDF'}</span>
-                </button>
-                <button
-                  onClick={() => setSelectedJudgment(null)}
-                  className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 overflow-y-auto space-y-4 text-xs font-sans text-slate-700 leading-relaxed">
-              <div className="bg-amber-50/70 p-4 rounded-xl border border-amber-200 text-amber-900 space-y-1">
-                <span className="font-bold text-xs flex items-center space-x-1">
-                  <Scale className="w-4 h-4 text-amber-700" />
-                  <span>Judicial Ratio Decidendi (Held):</span>
-                </span>
-                <p className="text-xs leading-relaxed">{selectedJudgment.held_proposition}</p>
-                {selectedJudgment.held_proposition_hi && (
-                  <p className="text-[11px] text-amber-800 pt-1 font-serif">{selectedJudgment.held_proposition_hi}</p>
-                )}
-              </div>
-
-              {selectedJudgment.headnotes && selectedJudgment.headnotes.length > 0 && (
-                <div className="space-y-1.5">
-                  <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
-                    Judicial Headnotes:
-                  </h4>
-                  <ul className="list-disc pl-5 space-y-1 text-slate-600">
-                    {selectedJudgment.headnotes.map((h, i) => (
-                      <li key={i}>{h}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between pb-1">
-                  <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center space-x-1.5">
-                    <FileText className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>{locale === 'hi' ? 'मूल प्रमाणित फैसला एवं न्यायिक आदेश:' : 'Full Certified Judgment Text & Orders:'}</span>
-                  </h4>
-                  <span className="text-[11px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                    {locale === 'hi' ? 'प्रमाणित मूल प्रतिलिपि' : 'Authentic Certified Court Record'}
-                  </span>
-                </div>
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 font-mono text-[11px] whitespace-pre-wrap max-h-96 overflow-y-auto leading-relaxed text-slate-800 select-text">
-                  {selectedJudgment.full_judgment_text}
-                </div>
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between rounded-b-2xl">
-              <span className="text-[11px] text-slate-400">
-                Verified by District & Sessions Bar Association, Alwar
-              </span>
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={() => copyToClipboard(selectedJudgment.full_judgment_text, 'modal-copy')}
-                  className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-white flex items-center space-x-1"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>{copiedId === 'modal-copy' ? 'Copied!' : 'Copy'}</span>
-                </button>
-                <button
-                  onClick={() => handleDownloadPdf(selectedJudgment.citation, selectedJudgment.case_title)}
-                  disabled={downloadingId === selectedJudgment.citation}
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center space-x-2 shadow-md transition disabled:opacity-50"
-                  title="Download 100% Authentic e-SCR / e-Courts Certified Copy"
-                >
-                  {downloadingId === selectedJudgment.citation ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-white" />
-                  ) : (
-                    <Download className="w-4 h-4 text-white" />
-                  )}
-                  <span>{locale === 'hi' ? 'मूल प्रमाणित फैसला डाउनलोड करें (PDF)' : 'Download Original Court Copy (PDF)'}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <JudgmentAIReaderModal
+          judgment={selectedJudgment}
+          locale={locale}
+          downloading={downloadingId === selectedJudgment.citation}
+          onDownloadPdf={handleDownloadPdf}
+          onClose={() => setSelectedJudgment(null)}
+        />
       )}
     </div>
   );
