@@ -300,26 +300,48 @@ export async function askLegalResearchAssistant(
 
       if (aiProvider === 'gemini') {
         const configuredModel = (process.env.AI_MODEL_NAME || '').trim();
-        const geminiModel =
+        const primaryModel =
           !configuredModel || configuredModel === 'gemini-1.5-flash' || configuredModel === 'gemini-2.5-flash'
             ? 'gemini-flash-latest'
             : configuredModel;
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(aiApiKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: {
-                responseMimeType: 'application/json',
-                temperature: 0.1 // Low temperature for legal precision
-              }
-            })
-          }
-        );
+        const candidateModels = Array.from(new Set([primaryModel, 'gemini-3.5-flash-lite', 'gemini-3.5-flash']));
 
-        if (res.ok) {
+        let res: Response | null = null;
+        let usedModel = primaryModel;
+        for (const m of candidateModels) {
+          usedModel = m;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const r = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(aiApiKey)}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{ parts: [{ text: prompt }] }],
+                  generationConfig: {
+                    responseMimeType: 'application/json',
+                    temperature: 0.1
+                  }
+                }),
+                signal: AbortSignal.timeout(25000)
+              }
+            );
+            if (r.ok) {
+              res = r;
+              break;
+            }
+            if ((r.status === 503 || r.status === 429) && attempt === 0) {
+              await new Promise(resolve => setTimeout(resolve, 1200));
+              continue;
+            }
+            res = r;
+            break;
+          }
+          if (res?.ok) break;
+        }
+
+        const geminiModel = usedModel;
+        if (res && res.ok) {
           const data = await res.json();
           const rawReply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
           if (rawReply) {
@@ -355,7 +377,7 @@ export async function askLegalResearchAssistant(
               created_at: new Date().toISOString()
             };
           }
-        } else {
+        } else if (res) {
           const errTxt = await res.text().catch(() => '');
           console.warn(`[RAG] Gemini ${geminiModel} failed (HTTP ${res.status}): ${errTxt.slice(0, 200)}`);
         }

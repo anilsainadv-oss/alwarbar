@@ -69,11 +69,54 @@ function splitJudgmentIntoParagraphs(fullText: string): string[] {
 function resolveGeminiConfig() {
   const apiKey = (process.env.AI_API_KEY || process.env.GEMINI_API_KEY || '').trim();
   const configured = (process.env.AI_MODEL_NAME || '').trim();
-  const model =
+  const primary =
     !configured || configured === 'gemini-1.5-flash' || configured === 'gemini-2.5-flash'
       ? 'gemini-flash-latest'
       : configured;
-  return { apiKey, model };
+  const models = Array.from(new Set([primary, 'gemini-3.5-flash-lite', 'gemini-3.5-flash']));
+  return { apiKey, model: primary, models };
+}
+
+async function callGeminiGenerateContent(
+  apiKey: string,
+  models: string[],
+  payload: Record<string, any>
+): Promise<{ ok: boolean; status: number; modelUsed: string; data?: any; errorText?: string }> {
+  let lastStatus = 500;
+  let lastError = '';
+  for (const m of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(25000)
+          }
+        );
+        if (res.ok) {
+          return { ok: true, status: res.status, modelUsed: m, data: await res.json() };
+        }
+        lastStatus = res.status;
+        lastError = await res.text().catch(() => '');
+        if ((res.status === 503 || res.status === 429) && attempt === 0) {
+          await new Promise(r => setTimeout(r, 1200));
+          continue;
+        }
+        break; // Move to next fallback model on 503/429/404
+      } catch (err: any) {
+        lastStatus = 504;
+        lastError = err?.message || 'Network timeout';
+        if (attempt === 0) {
+          await new Promise(r => setTimeout(r, 1000));
+          continue;
+        }
+      }
+    }
+  }
+  return { ok: false, status: lastStatus, modelUsed: models[models.length - 1], errorText: lastError };
 }
 
 function buildFallbackAnalysis(paragraphs: string[], citation: string): JudgmentAnalysisResult {
@@ -166,7 +209,7 @@ export async function POST(req: Request) {
     }
 
     const paragraphs = splitJudgmentIntoParagraphs(rawText);
-    const { apiKey, model } = resolveGeminiConfig();
+    const { apiKey, model, models } = resolveGeminiConfig();
 
     // -------------------------------------------------------------------------
     // MODE 1: EXECUTIVE HEADNOTE + 8-PART COLOR HIGHLIGHTER
@@ -220,24 +263,16 @@ JUDGMENT PARAGRAPHS:
 ${numberedText}`;
 
       try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: {
-                responseMimeType: 'application/json',
-                temperature: 0.1
-              }
-            }),
-            signal: AbortSignal.timeout(30000)
+        const res = await callGeminiGenerateContent(apiKey, models, {
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.1
           }
-        );
+        });
 
         if (res.ok) {
-          const data = await res.json();
+          const data = res.data;
           const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
           if (txt) {
             const p = JSON.parse(txt);
@@ -263,7 +298,7 @@ ${numberedText}`;
                 court_reasoning: cleanIndices(p.sections?.court_reasoning),
                 conclusion: cleanIndices(p.sections?.conclusion)
               },
-              provider: `google_${model}`
+              provider: `google_${res.modelUsed}`
             };
             analysisCache.set(cacheKey, analysis);
             return NextResponse.json({ success: true, analysis, paragraphs, cached: false });
@@ -314,27 +349,21 @@ ${contextText}
 ADVOCATE QUESTION:
 "${question.trim()}"`;
 
-    const chatRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: chatPrompt }] }],
-          generationConfig: { temperature: 0.15 }
-        }),
-        signal: AbortSignal.timeout(25000)
-      }
-    );
+    const chatRes = await callGeminiGenerateContent(apiKey, models, {
+      contents: [{ parts: [{ text: chatPrompt }] }],
+      generationConfig: { temperature: 0.15 }
+    });
 
     if (!chatRes.ok) {
-      const errTxt = await chatRes.text().catch(() => '');
-      return NextResponse.json({ error: `Gemini error (HTTP ${chatRes.status}): ${errTxt.slice(0, 150)}` }, { status: 502 });
+      return NextResponse.json(
+        { error: `AI server busy (HTTP ${chatRes.status}). Please retry in a few seconds.` },
+        { status: 502 }
+      );
     }
 
-    const chatData = await chatRes.json();
+    const chatData = chatRes.data;
     const answer = chatData?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response generated.';
-    return NextResponse.json({ success: true, answer, provider: `google_${model}` });
+    return NextResponse.json({ success: true, answer, provider: `google_${chatRes.modelUsed}` });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Judgment analysis failed';
     const status = msg.includes('UNAUTHORIZED') || msg.includes('Authentication') ? 401 : 500;
