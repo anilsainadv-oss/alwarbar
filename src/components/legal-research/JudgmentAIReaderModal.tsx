@@ -235,10 +235,24 @@ export default function JudgmentAIReaderModal({
       .join('\n\n');
   };
 
-  const sendChatQuestion = async (qText: string) => {
+  const formatChatText = (text: string) => {
+    return text.split(/(\*\*[^*]+\*\*)/g).map((part, idx) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return <strong key={idx} className="font-bold text-slate-900">{part.slice(2, -2)}</strong>;
+      }
+      return <React.Fragment key={idx}>{part}</React.Fragment>;
+    });
+  };
+
+  const sendChatQuestion = async (
+    qText: string,
+    options?: { displayLabel?: string; forceLanguage?: 'en' | 'hi' }
+  ) => {
     const q = qText.trim();
     if (!q || chatLoading) return;
-    const nextMsgs = [...chatMessages, { role: 'user' as const, content: q }];
+    const displayMsg = options?.displayLabel || q;
+    const targetLang = options?.forceLanguage || readerLang;
+    const nextMsgs = [...chatMessages, { role: 'user' as const, content: displayMsg }];
     setChatMessages(nextMsgs);
     setChatInput('');
     setChatLoading(true);
@@ -252,7 +266,7 @@ export default function JudgmentAIReaderModal({
           citation: judgment.citation,
           full_text: judgment.full_judgment_text,
           question: q,
-          language: readerLang,
+          language: targetLang,
           history: nextMsgs.slice(-4)
         })
       });
@@ -484,17 +498,33 @@ export default function JudgmentAIReaderModal({
               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
             </div>
 
-            <div className="p-3 border-b border-slate-200 flex flex-wrap gap-1.5 bg-slate-50 shrink-0">
+            <div className="p-3 border-b border-slate-200 grid grid-cols-3 gap-1.5 bg-slate-50 shrink-0">
               {[
-                { label: '3-Line Ratio', q: 'Explain the exact holding and ratio decidendi of this judgment in 3 bullet points.' },
-                { label: 'हिंदी में समझाइए', q: 'इस निर्णय के मुख्य तथ्य, मुद्दा और न्यायालय का अंतिम फैसला सरल हिंदी में समझाइए।' },
-                { label: 'Counter / Weakness', q: 'How could an opposing counsel distinguish this judgment, and what is the counter-response?' }
+                {
+                  label: readerLang === 'hi' ? '3-Line Ratio' : '3-Line Ratio',
+                  display: '3-Line Ratio & Court Rule',
+                  forceLang: readerLang,
+                  q: 'Provide a crisp courtroom summary with exact [P#] citations in these 4 short headings:\n1. Issue (1 line)\n2. Binding Ratio / Held (2 lines)\n3. Final Order / Relief (1 line)\n4. Best Quote to Read to Judge (1 short sentence from [P#])'
+                },
+                {
+                  label: 'हिंदी में समझाइए',
+                  display: 'हिंदी में सरल सार',
+                  forceLang: 'hi' as const,
+                  q: 'इस पूरे निर्णय को अलवर/जिला एवं उच्च न्यायालय के अधिवक्ता के लिए बहुत सरल, स्पष्ट हिंदी में 4 छोटे बिंदुओं में समझाइए (हर बिंदु में [P#] पैराग्राफ नंबर लिखें):\n1. मामला क्या था (Facts - 2 लाइन)\n2. मुख्य कानूनी सवाल (Issue - 1 लाइन)\n3. कोर्ट का फैसला और कारण (Held & Reasoning - 3 लाइन)\n4. वकील के लिए कोर्ट में उपयोग (Courtroom Tip - 1-2 लाइन)'
+                },
+                {
+                  label: 'Counter / Weakness',
+                  display: 'Counter & Distinguish Analysis',
+                  forceLang: readerLang,
+                  q: 'Give a practical opposing-counsel analysis with [P#] citations under 3 headings:\n1. How Opposing Counsel Can Distinguish This Case (2 factual/legal limitations)\n2. Your Counter-Reply in Court (2 points from the court reasoning)\n3. Caution (1 line on when NOT to cite this judgment)'
+                }
               ].map((chip, i) => (
                 <button
                   key={i}
                   type="button"
-                  onClick={() => sendChatQuestion(chip.q)}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-slate-700 transition"
+                  disabled={chatLoading}
+                  onClick={() => sendChatQuestion(chip.q, { displayLabel: chip.display, forceLanguage: chip.forceLang })}
+                  className="text-[11px] font-semibold px-2 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-slate-700 transition text-center leading-tight disabled:opacity-50"
                 >
                   {chip.label}
                 </button>
@@ -505,8 +535,8 @@ export default function JudgmentAIReaderModal({
               {chatMessages.length === 0 && (
                 <p className="text-[11px] text-slate-500 text-center py-6">
                   {readerLang === 'hi'
-                    ? 'इस निर्णय से जुड़ा कोई भी सवाल पूछें — AI केवल इसी फैसले के पैराग्राफ से जवाब देगा।'
-                    : 'Ask any question about this judgment — answers cite exact [P#] paragraphs.'}
+                    ? 'ऊपर के किसी भी बटन पर क्लिक करें या अपना सवाल पूछें — AI केवल इसी फैसले के [P#] पैराग्राफ से जवाब देगा।'
+                    : 'Click a quick button above or ask any question — answers cite exact [P#] paragraphs.'}
                 </p>
               )}
               {chatMessages.map((m, idx) => (
@@ -514,11 +544,23 @@ export default function JudgmentAIReaderModal({
                   key={idx}
                   className={`p-2.5 rounded-xl text-xs leading-relaxed whitespace-pre-wrap ${
                     m.role === 'user'
-                      ? 'bg-slate-900 text-white ml-6'
-                      : 'bg-white border border-slate-200 text-slate-800 mr-3 shadow-sm'
+                      ? 'bg-slate-900 text-white ml-6 font-medium'
+                      : 'bg-white border border-slate-200 text-slate-800 mr-2 shadow-sm'
                   }`}
                 >
-                  {m.content}
+                  <div>{m.role === 'assistant' ? formatChatText(m.content) : m.content}</div>
+                  {m.role === 'assistant' && (
+                    <div className="flex justify-end mt-1.5 pt-1 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => copyText(m.content, `chat-copy-${idx}`)}
+                        className="text-[10px] font-semibold text-slate-500 hover:text-indigo-700 flex items-center gap-1"
+                      >
+                        {copiedId === `chat-copy-${idx}` ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedId === `chat-copy-${idx}` ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
               {chatLoading && (
