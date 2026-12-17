@@ -13,7 +13,10 @@ import {
   BookOpen,
   Languages,
   Filter,
-  MessageSquare
+  MessageSquare,
+  Search,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import type { FullJudgmentRecord } from '@/lib/precedents/judgment-store';
 
@@ -149,6 +152,8 @@ export default function JudgmentAIReaderModal({
   ]);
   const [showOnlyHighlighted, setShowOnlyHighlighted] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [inDocSearch, setInDocSearch] = useState('');
+  const [headnoteExpanded, setHeadnoteExpanded] = useState(true);
 
   // Talk with Judgment Chat State
   const [chatInput, setChatInput] = useState('');
@@ -395,93 +400,199 @@ export default function JudgmentAIReaderModal({
 
           {/* CENTER PANE: EXECUTIVE HEADNOTE + HIGHLIGHTED JUDGMENT */}
           <div className="lg:col-span-6 p-5 overflow-y-auto space-y-4 bg-white">
-            {/* Executive Headnote Card */}
+            {/* Collapsible Executive Headnote Card */}
             <div className="bg-gradient-to-br from-amber-50 to-orange-50/60 border border-amber-200 rounded-xl p-4 space-y-3 shadow-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHeadnoteExpanded(prev => !prev)}
+                  className="text-[11px] font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5 hover:text-amber-700"
+                >
                   <Scale className="w-3.5 h-3.5 text-amber-700" />
                   <span>{readerLang === 'hi' ? 'निर्णय का सार (Executive Headnote)' : 'Executive Headnote & Ratio Decidendi'}</span>
-                </span>
-                {analyzing && (
-                  <span className="text-[11px] text-amber-700 flex items-center gap-1">
-                    <Loader2 className="w-3 h-3 animate-spin" /> AI Analyzing...
-                  </span>
-                )}
+                  {headnoteExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
+                <div className="flex items-center gap-2">
+                  {analyzing && (
+                    <span className="text-[11px] text-amber-700 flex items-center gap-1">
+                      <Loader2 className="w-3 h-3 animate-spin" /> AI Analyzing...
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => copyText(buildCourtroomBrief(), 'headnote-copy')}
+                    className="text-[10px] font-bold text-amber-900 bg-white/80 hover:bg-white border border-amber-200 px-2 py-0.5 rounded flex items-center gap-1"
+                  >
+                    {copiedId === 'headnote-copy' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedId === 'headnote-copy' ? 'Copied' : 'Copy Brief'}</span>
+                  </button>
+                </div>
               </div>
 
-              <p className="text-xs sm:text-sm text-slate-900 leading-relaxed font-medium">
-                {readerLang === 'hi'
-                  ? analysis?.held_hi || judgment.held_proposition_hi || judgment.held_proposition
-                  : analysis?.held_en || judgment.held_proposition}
-              </p>
-
-              {analysis && analysis.statutes_applied.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {analysis.statutes_applied.map((st, idx) => (
-                    <span
-                      key={idx}
-                      className="text-[10px] font-semibold bg-white/90 text-slate-800 border border-amber-200 px-2 py-0.5 rounded-md"
-                    >
-                      {st}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {analysis && ((readerLang === 'hi' ? analysis.courtroom_points_hi : analysis.courtroom_points_en)?.length > 0) && (
-                <div className="pt-2 border-t border-amber-200/70">
-                  <p className="text-[11px] font-bold text-amber-900 mb-1">
-                    {readerLang === 'hi' ? 'कोर्ट में बहस के मुख्य बिंदु:' : 'Courtroom Oral Argument Points:'}
+              {headnoteExpanded && (
+                <>
+                  <p className="text-xs sm:text-sm text-slate-900 leading-relaxed font-medium">
+                    {readerLang === 'hi'
+                      ? analysis?.held_hi || judgment.held_proposition_hi || judgment.held_proposition
+                      : analysis?.held_en || judgment.held_proposition}
                   </p>
-                  <ul className="list-disc pl-4 space-y-1 text-xs text-slate-800">
-                    {(readerLang === 'hi' ? analysis.courtroom_points_hi : analysis.courtroom_points_en).map((pt, i) => (
-                      <li key={i}>{pt}</li>
-                    ))}
-                  </ul>
-                </div>
+
+                  {analysis && analysis.statutes_applied.length > 0 && (
+                    <div className="space-y-1 pt-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 block">
+                        {readerLang === 'hi' ? 'लागू धाराएं / अधिनियम:' : 'Statutes Applied:'}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {analysis.statutes_applied.map((st, idx) => (
+                          <span
+                            key={idx}
+                            className="text-[10px] font-semibold bg-white/90 text-slate-800 border border-amber-200 px-2 py-0.5 rounded-md"
+                          >
+                            {st}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {analysis && analysis.key_precedents_cited && analysis.key_precedents_cited.length > 0 && (
+                    <div className="space-y-1 pt-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-purple-900 block">
+                        {readerLang === 'hi' ? 'उद्धृत पूर्व निर्णय (Precedents Cited):' : 'Key Precedents Cited:'}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {analysis.key_precedents_cited.map((pr, idx) => (
+                          <span
+                            key={idx}
+                            className="text-[10px] font-medium bg-purple-50 text-purple-900 border border-purple-200 px-2 py-0.5 rounded-md"
+                          >
+                            {pr}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {analysis && ((readerLang === 'hi' ? analysis.courtroom_points_hi : analysis.courtroom_points_en)?.length > 0) && (
+                    <div className="pt-2 border-t border-amber-200/70">
+                      <p className="text-[11px] font-bold text-amber-900 mb-1">
+                        {readerLang === 'hi' ? 'कोर्ट में बहस के मुख्य बिंदु:' : 'Courtroom Oral Argument Points:'}
+                      </p>
+                      <ul className="list-disc pl-4 space-y-1 text-xs text-slate-800">
+                        {(readerLang === 'hi' ? analysis.courtroom_points_hi : analysis.courtroom_points_en).map((pt, i) => (
+                          <li key={i}>{pt}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
-            {/* Verbatim Color-Highlighted Paragraphs */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-xs text-slate-500">
-                <span className="font-bold uppercase tracking-wider text-slate-700">
-                  {readerLang === 'hi' ? 'पूर्ण निर्णय पाठ' : 'Verbatim Judgment Transcript'} ({paragraphs.length} paragraphs)
-                </span>
+            {/* Sticky Transcript Toolbar + In-Judgment Search */}
+            <div className="sticky top-0 z-10 bg-white/95 backdrop-blur py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                {readerLang === 'hi' ? 'पूर्ण निर्णय पाठ' : 'Judgment Transcript'} ({paragraphs.length} paras)
+              </span>
+
+              <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
+                <div className="relative flex-1 sm:w-56">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={inDocSearch}
+                    onChange={e => setInDocSearch(e.target.value)}
+                    placeholder={readerLang === 'hi' ? 'निर्णय में खोजें...' : 'Find in judgment...'}
+                    className="w-full pl-7 pr-6 py-1 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  />
+                  {inDocSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setInDocSearch('')}
+                      className="absolute right-1.5 top-1.5 text-slate-400 hover:text-slate-600"
+                      aria-label="Clear find"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   onClick={() => copyText(judgment.full_judgment_text, 'full-copy')}
-                  className="text-xs text-indigo-700 hover:underline flex items-center gap-1 font-semibold"
+                  className="text-xs text-indigo-700 hover:underline flex items-center gap-1 font-semibold shrink-0"
                 >
                   {copiedId === 'full-copy' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedId === 'full-copy' ? 'Copied' : 'Copy Full Text'}</span>
+                  <span>{copiedId === 'full-copy' ? 'Copied' : 'Copy All'}</span>
                 </button>
               </div>
+            </div>
 
+            {/* Verbatim Color-Highlighted Paragraphs */}
+            <div className="space-y-3">
               {paragraphs.map((para, idx) => {
                 const pNum = idx + 1;
                 const role = paraRoleMap.get(pNum);
                 const meta = role ? SECTION_META.find(m => m.key === role) : undefined;
                 const isHighlighted = Boolean(role && activeSections.includes(role));
+                const searchTerm = inDocSearch.trim().toLowerCase();
+                const matchesSearch = !searchTerm || para.toLowerCase().includes(searchTerm);
 
                 if (showOnlyHighlighted && !isHighlighted) return null;
+                if (searchTerm && !matchesSearch) return null;
+
+                const pageMatch = para.match(/\[Page\s+(\d+)\]/i);
+                const cleanPara = para.replace(/\[Page\s+\d+\]\s*/gi, '').trim();
+
+                const renderParaText = (txt: string) => {
+                  if (!searchTerm) return txt;
+                  const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                  const parts = txt.split(new RegExp(`(${escaped})`, 'gi'));
+                  return parts.map((part, i) =>
+                    part.toLowerCase() === searchTerm ? (
+                      <mark key={i} className="bg-amber-300 text-slate-950 px-0.5 rounded font-semibold">
+                        {part}
+                      </mark>
+                    ) : (
+                      <React.Fragment key={i}>{part}</React.Fragment>
+                    )
+                  );
+                };
 
                 return (
                   <div
                     key={pNum}
-                    className={`p-3 rounded-lg text-xs sm:text-[13px] leading-relaxed text-slate-800 transition ${
-                      isHighlighted && meta ? meta.paraClass : 'bg-slate-50/50 border border-slate-100'
+                    className={`group p-3.5 rounded-xl text-[13px] leading-[1.7] text-slate-800 transition ${
+                      isHighlighted && meta ? meta.paraClass : 'bg-slate-50/60 border border-slate-100'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-mono font-bold text-slate-400">[P{pNum}]</span>
-                      {isHighlighted && meta && (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${meta.badgeClass}`}>
-                          {readerLang === 'hi' ? meta.labelHi : meta.labelEn}
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-mono font-bold text-slate-500 bg-white/80 px-1.5 py-0.5 rounded border border-slate-200">
+                          P{pNum}
                         </span>
-                      )}
+                        {pageMatch && (
+                          <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                            Page {pageMatch[1]}
+                          </span>
+                        )}
+                        {isHighlighted && meta && (
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${meta.badgeClass}`}>
+                            {readerLang === 'hi' ? meta.labelHi : meta.labelEn}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyText(`"${cleanPara}"\n— ${judgment.citation} [Para ${pNum}]`, `para-${pNum}`)}
+                        className="opacity-70 group-hover:opacity-100 text-[10px] font-semibold text-slate-500 hover:text-indigo-700 flex items-center gap-1 bg-white/80 px-2 py-0.5 rounded border border-slate-200"
+                        title="Copy quote with citation"
+                      >
+                        {copiedId === `para-${pNum}` ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedId === `para-${pNum}` ? 'Copied' : 'Cite Quote'}</span>
+                      </button>
                     </div>
-                    <p>{para}</p>
+                    <p className="font-sans">{renderParaText(cleanPara)}</p>
                   </div>
                 );
               })}
