@@ -213,9 +213,19 @@ export default function JudgmentAIReaderModal({
   }, [analysis]);
 
   const toggleSection = (key: JudgmentSectionRole) => {
-    setActiveSections(prev =>
-      prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
-    );
+    setActiveSections(prev => {
+      const exists = prev.includes(key);
+      const next = exists ? prev.filter(k => k !== key) : [...prev, key];
+      if (!exists) {
+        const firstPara = analysis?.sections?.[key]?.[0];
+        if (firstPara) {
+          setTimeout(() => {
+            document.getElementById(`judgment-para-${firstPara}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 80);
+        }
+      }
+      return next;
+    });
   };
 
   const copyText = (text: string, id: string) => {
@@ -347,13 +357,39 @@ export default function JudgmentAIReaderModal({
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
           {/* LEFT SIDEBAR: 8-PART JUDGMENT MAP */}
           <div className="lg:col-span-3 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50 p-4 overflow-y-auto space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                 <BookOpen className="w-3.5 h-3.5 text-amber-600" />
                 <span>{readerLang === 'hi' ? 'निर्णय के भाग (AI Map)' : 'Parts of Judgment'}</span>
               </h4>
-              {analyzing && <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />}
+              <div className="flex items-center gap-1.5">
+                {analyzing && <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />}
+                <button
+                  type="button"
+                  onClick={() => setActiveSections(SECTION_META.map(m => m.key))}
+                  className="text-[10px] font-bold text-indigo-700 hover:underline"
+                >
+                  All
+                </button>
+                <span className="text-slate-300">|</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSections([]);
+                    setShowOnlyHighlighted(false);
+                  }}
+                  className="text-[10px] font-bold text-slate-500 hover:underline"
+                >
+                  Clear
+                </button>
+              </div>
             </div>
+
+            <p className="text-[11px] text-slate-500 leading-snug">
+              {readerLang === 'hi'
+                ? 'किसी भी भाग पर क्लिक करें — उसके पैराग्राफ हाइलाइट होकर सामने आ जाएंगे।'
+                : 'Click any section to highlight and jump straight to its paragraphs.'}
+            </p>
 
             <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5">
               {SECTION_META.map(meta => {
@@ -386,22 +422,13 @@ export default function JudgmentAIReaderModal({
                 <Filter className="w-3.5 h-3.5 text-slate-500" />
                 <span>{readerLang === 'hi' ? 'केवल चयनित भाग दिखाएं' : 'Show selected parts only'}</span>
               </label>
-
-              <button
-                type="button"
-                onClick={() => copyText(buildCourtroomBrief(), 'brief-copy')}
-                className="w-full py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-bold flex items-center justify-center space-x-1.5"
-              >
-                {copiedId === 'brief-copy' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedId === 'brief-copy' ? 'Copied Brief!' : readerLang === 'hi' ? 'कोर्ट ब्रीफ कॉपी करें' : 'Copy Courtroom Brief'}</span>
-              </button>
             </div>
           </div>
 
           {/* CENTER PANE: EXECUTIVE HEADNOTE + HIGHLIGHTED JUDGMENT */}
-          <div className="lg:col-span-6 p-5 overflow-y-auto space-y-4 bg-white">
+          <div className="lg:col-span-6 p-4 overflow-y-auto space-y-3 bg-white">
             {/* Collapsible Executive Headnote Card */}
-            <div className="bg-gradient-to-br from-amber-50 to-orange-50/60 border border-amber-200 rounded-xl p-4 space-y-3 shadow-sm">
+            <div className="bg-gradient-to-br from-amber-50 to-orange-50/60 border border-amber-200 rounded-xl p-3.5 space-y-2.5 shadow-sm">
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
@@ -561,6 +588,7 @@ export default function JudgmentAIReaderModal({
 
                 return (
                   <div
+                    id={`judgment-para-${pNum}`}
                     key={pNum}
                     className={`group p-3.5 rounded-xl text-[13px] leading-[1.7] text-slate-800 transition ${
                       isHighlighted && meta ? meta.paraClass : 'bg-slate-50/60 border border-slate-100'
@@ -609,22 +637,25 @@ export default function JudgmentAIReaderModal({
               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
             </div>
 
-            <div className="p-3 border-b border-slate-200 grid grid-cols-3 gap-1.5 bg-slate-50 shrink-0">
+            <div className="p-3 border-b border-slate-200 space-y-1.5 bg-slate-50 shrink-0">
               {[
                 {
-                  label: readerLang === 'hi' ? '3-Line Ratio' : '3-Line Ratio',
+                  label: '3-Line Ratio',
+                  subtitle: readerLang === 'hi' ? 'कोर्ट का मुख्य नियम व एक best quote' : 'Issue, binding rule & 1 judge quote',
                   display: '3-Line Ratio & Court Rule',
                   forceLang: readerLang,
                   q: 'Provide a crisp courtroom summary with exact [P#] citations in these 4 short headings:\n1. Issue (1 line)\n2. Binding Ratio / Held (2 lines)\n3. Final Order / Relief (1 line)\n4. Best Quote to Read to Judge (1 short sentence from [P#])'
                 },
                 {
                   label: 'हिंदी में समझाइए',
+                  subtitle: readerLang === 'hi' ? '4 सरल हिंदी बिंदुओं में पूरा केस' : '4 simple Hindi points for quick prep',
                   display: 'हिंदी में सरल सार',
                   forceLang: 'hi' as const,
                   q: 'इस पूरे निर्णय को अलवर/जिला एवं उच्च न्यायालय के अधिवक्ता के लिए बहुत सरल, स्पष्ट हिंदी में 4 छोटे बिंदुओं में समझाइए (हर बिंदु में [P#] पैराग्राफ नंबर लिखें):\n1. मामला क्या था (Facts - 2 लाइन)\n2. मुख्य कानूनी सवाल (Issue - 1 लाइन)\n3. कोर्ट का फैसला और कारण (Held & Reasoning - 3 लाइन)\n4. वकील के लिए कोर्ट में उपयोग (Courtroom Tip - 1-2 लाइन)'
                 },
                 {
                   label: 'Counter / Weakness',
+                  subtitle: readerLang === 'hi' ? 'विपक्षी तर्क व उसका सटीक जवाब' : 'Opposing distinction & your rebuttal',
                   display: 'Counter & Distinguish Analysis',
                   forceLang: readerLang,
                   q: 'Give a practical opposing-counsel analysis with [P#] citations under 3 headings:\n1. How Opposing Counsel Can Distinguish This Case (2 factual/legal limitations)\n2. Your Counter-Reply in Court (2 points from the court reasoning)\n3. Caution (1 line on when NOT to cite this judgment)'
@@ -635,9 +666,10 @@ export default function JudgmentAIReaderModal({
                   type="button"
                   disabled={chatLoading}
                   onClick={() => sendChatQuestion(chip.q, { displayLabel: chip.display, forceLanguage: chip.forceLang })}
-                  className="text-[11px] font-semibold px-2 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-amber-400 hover:bg-amber-50 text-slate-700 transition text-center leading-tight disabled:opacity-50"
+                  className="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 hover:border-amber-400 hover:bg-amber-50 transition disabled:opacity-50"
                 >
-                  {chip.label}
+                  <div className="text-[11px] font-bold text-slate-900">{chip.label}</div>
+                  <div className="text-[10px] text-slate-500">{chip.subtitle}</div>
                 </button>
               ))}
             </div>
