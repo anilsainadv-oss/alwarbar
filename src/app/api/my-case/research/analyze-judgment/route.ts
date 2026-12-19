@@ -7,10 +7,12 @@ import { z } from 'zod';
 export const dynamic = 'force-dynamic';
 
 const requestSchema = z.object({
-  mode: z.enum(['analyze', 'chat']),
+  mode: z.enum(['analyze', 'chat', 'translate']),
   document_id: z.string().optional(),
   citation: z.string().optional(),
   full_text: z.string().optional(),
+  paragraphs_to_translate: z.array(z.string()).max(30).optional(),
+  batch_index: z.number().int().min(0).optional(),
   question: z.string().max(1500).optional(),
   language: z.enum(['en', 'hi']).optional().default('en'),
   history: z
@@ -46,6 +48,7 @@ interface JudgmentAnalysisResult {
 }
 
 const analysisCache = new Map<string, JudgmentAnalysisResult>();
+const translationCache = new Map<string, string[]>();
 
 function splitJudgmentIntoParagraphs(fullText: string): string[] {
   const clean = (fullText || '').replace(/\r\n/g, '\n').trim();
@@ -190,7 +193,48 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: parsed.error.errors[0]?.message || 'Invalid payload' }, { status: 400 });
     }
 
-    const { mode, document_id, citation, full_text, question, language, history } = parsed.data;
+    const { mode, document_id, citation, full_text, paragraphs_to_translate, batch_index, question, language, history } = parsed.data;
+    const { apiKey, models } = resolveGeminiConfig();
+
+    // -------------------------------------------------------------------------
+    // MODE 0: TRANSLATE PARAGRAPH BATCH TO SIMPLE LEGAL HINDI
+    // -------------------------------------------------------------------------
+    if (mode === 'translate') {
+      const items = paragraphs_to_translate || [];
+      if (items.length === 0) {
+        return NextResponse.json({ success: true, translated: [] });
+      }
+      const cacheKey = `${document_id || citation || 'doc'}:hi:${batch_index ?? 0}:${items.length}`;
+      const cachedTrans = translationCache.get(cacheKey);
+      if (cachedTrans) {
+        return NextResponse.json({ success: true, translated: cachedTrans, cached: true });
+      }
+      if (!apiKey) {
+        return NextResponse.json({ error: 'Gemini API key not configured for translation.' }, { status: 503 });
+      }
+
+      const numbered = items.map((t, i) => `[${i}] ${t.slice(0, 1200)}`).join('\n\n');
+      const transPrompt = `Translate each numbered Indian court judgment paragraph below into clear, faithful, easy-to-understand Hindi (सरल विधिक हिंदी). Preserve case citations, act names, section numbers, dates, and numeric point numbers exactly.
+Return ONLY valid JSON: { "translated": ["hindi para 0", "hindi para 1", ...] } with EXACTLY ${items.length} items in the exact same order.
+
+${numbered}`;
+
+      const tRes = await callGeminiGenerateContent(apiKey, models, {
+        contents: [{ parts: [{ text: transPrompt }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+      });
+
+      if (!tRes.ok) {
+        return NextResponse.json({ error: `Translation unavailable (HTTP ${tRes.status}).` }, { status: 502 });
+      }
+      const rawTxt = tRes.data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const parsedJson = JSON.parse(rawTxt);
+      const translated: string[] = Array.isArray(parsedJson?.translated)
+        ? parsedJson.translated.map((s: unknown, idx: number) => (typeof s === 'string' && s.trim() ? s.trim() : items[idx]))
+        : items;
+      translationCache.set(cacheKey, translated);
+      return NextResponse.json({ success: true, translated, modelUsed: tRes.modelUsed, cached: false });
+    }
 
     let rawText = (full_text || '').trim();
     let docCitation = citation || 'Judgment';
@@ -209,7 +253,6 @@ export async function POST(req: Request) {
     }
 
     const paragraphs = splitJudgmentIntoParagraphs(rawText);
-    const { apiKey, model, models } = resolveGeminiConfig();
 
     // -------------------------------------------------------------------------
     // MODE 1: EXECUTIVE HEADNOTE + 8-PART COLOR HIGHLIGHTER

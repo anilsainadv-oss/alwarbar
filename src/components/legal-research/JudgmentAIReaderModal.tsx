@@ -63,73 +63,73 @@ const SECTION_META: Array<{
     key: 'facts',
     labelEn: 'Facts',
     labelHi: 'तथ्य (Facts)',
-    btnClass: 'bg-yellow-50 border-yellow-200 text-yellow-900 hover:bg-yellow-100',
-    activeClass: 'bg-yellow-300/80 border-yellow-500 text-yellow-950 ring-2 ring-yellow-400',
-    paraClass: 'bg-yellow-50/80 border-l-4 border-yellow-400',
-    badgeClass: 'bg-yellow-200 text-yellow-900'
+    btnClass: 'bg-yellow-50 border-yellow-300 text-yellow-900 hover:bg-yellow-100',
+    activeClass: 'bg-yellow-300 border-yellow-600 text-yellow-950 ring-2 ring-yellow-500',
+    paraClass: 'bg-yellow-200/75 border-l-8 border-yellow-600 shadow-sm',
+    badgeClass: 'bg-yellow-500 text-slate-950'
   },
   {
     key: 'issues',
     labelEn: 'Issues',
     labelHi: 'विवादित प्रश्न (Issues)',
-    btnClass: 'bg-rose-50 border-rose-200 text-rose-900 hover:bg-rose-100',
-    activeClass: 'bg-rose-200 border-rose-500 text-rose-950 ring-2 ring-rose-400',
-    paraClass: 'bg-rose-50/80 border-l-4 border-rose-400',
-    badgeClass: 'bg-rose-200 text-rose-900'
+    btnClass: 'bg-rose-50 border-rose-300 text-rose-900 hover:bg-rose-100',
+    activeClass: 'bg-rose-300 border-rose-600 text-rose-950 ring-2 ring-rose-500',
+    paraClass: 'bg-rose-100 border-l-8 border-rose-600 shadow-sm',
+    badgeClass: 'bg-rose-600 text-white'
   },
   {
     key: 'petitioner_arguments',
     labelEn: "Petitioner's Args",
     labelHi: 'याची तर्क (Petitioner)',
-    btnClass: 'bg-emerald-50 border-emerald-200 text-emerald-900 hover:bg-emerald-100',
-    activeClass: 'bg-emerald-200 border-emerald-500 text-emerald-950 ring-2 ring-emerald-400',
-    paraClass: 'bg-emerald-50/80 border-l-4 border-emerald-500',
-    badgeClass: 'bg-emerald-200 text-emerald-900'
+    btnClass: 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100',
+    activeClass: 'bg-emerald-300 border-emerald-600 text-emerald-950 ring-2 ring-emerald-500',
+    paraClass: 'bg-emerald-100 border-l-8 border-emerald-600 shadow-sm',
+    badgeClass: 'bg-emerald-700 text-white'
   },
   {
     key: 'respondent_arguments',
     labelEn: "Respondent's Args",
     labelHi: 'प्रत्यर्थी तर्क (Respondent)',
-    btnClass: 'bg-teal-50 border-teal-200 text-teal-900 hover:bg-teal-100',
-    activeClass: 'bg-teal-200 border-teal-500 text-teal-950 ring-2 ring-teal-400',
-    paraClass: 'bg-teal-50/80 border-l-4 border-teal-500',
-    badgeClass: 'bg-teal-200 text-teal-900'
+    btnClass: 'bg-teal-50 border-teal-300 text-teal-900 hover:bg-teal-100',
+    activeClass: 'bg-teal-300 border-teal-600 text-teal-950 ring-2 ring-teal-500',
+    paraClass: 'bg-teal-100 border-l-8 border-teal-600 shadow-sm',
+    badgeClass: 'bg-teal-700 text-white'
   },
   {
     key: 'analysis_of_law',
     labelEn: 'Analysis of Law',
     labelHi: 'विधि विश्लेषण (Law)',
-    btnClass: 'bg-sky-50 border-sky-200 text-sky-900 hover:bg-sky-100',
-    activeClass: 'bg-sky-200 border-sky-500 text-sky-950 ring-2 ring-sky-400',
-    paraClass: 'bg-sky-50/80 border-l-4 border-sky-500',
-    badgeClass: 'bg-sky-200 text-sky-900'
+    btnClass: 'bg-sky-50 border-sky-300 text-sky-900 hover:bg-sky-100',
+    activeClass: 'bg-sky-300 border-sky-600 text-sky-950 ring-2 ring-sky-500',
+    paraClass: 'bg-sky-100 border-l-8 border-sky-600 shadow-sm',
+    badgeClass: 'bg-sky-700 text-white'
   },
   {
     key: 'precedent_analysis',
     labelEn: 'Precedent Analysis',
     labelHi: 'पूर्वदृष्टांत (Precedents)',
-    btnClass: 'bg-purple-50 border-purple-200 text-purple-900 hover:bg-purple-100',
-    activeClass: 'bg-purple-200 border-purple-500 text-purple-950 ring-2 ring-purple-400',
-    paraClass: 'bg-purple-50/80 border-l-4 border-purple-500',
-    badgeClass: 'bg-purple-200 text-purple-900'
+    btnClass: 'bg-purple-50 border-purple-300 text-purple-900 hover:bg-purple-100',
+    activeClass: 'bg-purple-300 border-purple-600 text-purple-950 ring-2 ring-purple-500',
+    paraClass: 'bg-purple-100 border-l-8 border-purple-600 shadow-sm',
+    badgeClass: 'bg-purple-700 text-white'
   },
   {
     key: 'court_reasoning',
     labelEn: "Court's Reasoning",
     labelHi: 'न्यायालय का तर्क (Reasoning)',
-    btnClass: 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100',
-    activeClass: 'bg-amber-200 border-amber-500 text-amber-950 ring-2 ring-amber-400',
-    paraClass: 'bg-amber-50/80 border-l-4 border-amber-500',
-    badgeClass: 'bg-amber-200 text-amber-900'
+    btnClass: 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100',
+    activeClass: 'bg-amber-300 border-amber-600 text-amber-950 ring-2 ring-amber-500',
+    paraClass: 'bg-amber-200/75 border-l-8 border-amber-600 shadow-sm',
+    badgeClass: 'bg-amber-600 text-white'
   },
   {
     key: 'conclusion',
     labelEn: 'Conclusion / Held',
     labelHi: 'निष्कर्ष (Conclusion)',
     btnClass: 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200',
-    activeClass: 'bg-slate-300 border-slate-600 text-slate-950 ring-2 ring-slate-400',
-    paraClass: 'bg-slate-100 border-l-4 border-slate-600',
-    badgeClass: 'bg-slate-300 text-slate-900'
+    activeClass: 'bg-slate-400 border-slate-700 text-slate-950 ring-2 ring-slate-600',
+    paraClass: 'bg-slate-200 border-l-8 border-slate-700 shadow-sm',
+    badgeClass: 'bg-slate-800 text-white'
   }
 ];
 
@@ -144,16 +144,16 @@ export default function JudgmentAIReaderModal({
   const [analyzing, setAnalyzing] = useState(true);
   const [analysis, setAnalysis] = useState<AnalysisData | null>(null);
   const [paragraphs, setParagraphs] = useState<string[]>([]);
-  const [activeSections, setActiveSections] = useState<JudgmentSectionRole[]>([
-    'facts',
-    'issues',
-    'court_reasoning',
-    'conclusion'
-  ]);
+  const [activeSections, setActiveSections] = useState<JudgmentSectionRole[]>(
+    SECTION_META.map(m => m.key)
+  );
   const [showOnlyHighlighted, setShowOnlyHighlighted] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [inDocSearch, setInDocSearch] = useState('');
   const [headnoteExpanded, setHeadnoteExpanded] = useState(true);
+  const [translatedParas, setTranslatedParas] = useState<string[] | null>(null);
+  const [translating, setTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState('');
 
   // Talk with Judgment Chat State
   const [chatInput, setChatInput] = useState('');
@@ -164,6 +164,9 @@ export default function JudgmentAIReaderModal({
     let cancelled = false;
     setAnalyzing(true);
     setAnalysis(null);
+    setTranslatedParas(null);
+    setTranslateError('');
+    setActiveSections(SECTION_META.map(m => m.key));
     setChatMessages([]);
 
     (async () => {
@@ -199,6 +202,70 @@ export default function JudgmentAIReaderModal({
       cancelled = true;
     };
   }, [judgment.id, judgment.citation, judgment.full_judgment_text]);
+
+  const paraDetails = useMemo(() => {
+    let currentPage = 1;
+    return paragraphs.map(raw => {
+      const pageMatches = raw.match(/\[Page\s+(\d+)\]/gi);
+      if (pageMatches && pageMatches.length > 0) {
+        const last = pageMatches[pageMatches.length - 1].match(/\d+/);
+        if (last) currentPage = parseInt(last[0], 10);
+      }
+      const cleanPara = raw.replace(/\[Page\s+\d+\]\s*/gi, '').trim();
+      const ptMatch = cleanPara.match(/^(?:Para\.?\s*)?\(?(\d{1,3})\)?[.)]\s+/i);
+      const pointNum = ptMatch ? ptMatch[1] : null;
+      return { pageNum: currentPage, pointNum, cleanPara };
+    });
+  }, [paragraphs]);
+
+  useEffect(() => {
+    if (readerLang !== 'hi' || paraDetails.length === 0 || translatedParas || translating) return;
+    let cancelled = false;
+    setTranslating(true);
+    setTranslateError('');
+
+    (async () => {
+      try {
+        const allTexts = paraDetails.map(d => d.cleanPara);
+        const result: string[] = [...allTexts];
+        const BATCH = 12;
+        for (let i = 0; i < allTexts.length; i += BATCH) {
+          if (cancelled) return;
+          const slice = allTexts.slice(i, i + BATCH);
+          const res = await fetch('/api/my-case/research/analyze-judgment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              mode: 'translate',
+              document_id: judgment.id,
+              citation: judgment.citation,
+              paragraphs_to_translate: slice,
+              batch_index: Math.floor(i / BATCH)
+            })
+          });
+          const raw = await res.text();
+          const data = JSON.parse(raw);
+          if (res.ok && Array.isArray(data.translated)) {
+            for (let j = 0; j < data.translated.length; j++) {
+              result[i + j] = data.translated[j];
+            }
+            if (!cancelled) setTranslatedParas([...result]);
+          } else if (!cancelled) {
+            setTranslateError(data.error || 'Translation temporarily unavailable.');
+            break;
+          }
+        }
+      } catch {
+        if (!cancelled) setTranslateError('Translation temporarily unavailable.');
+      } finally {
+        if (!cancelled) setTranslating(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [readerLang, paraDetails, translatedParas, translating, judgment.id, judgment.citation]);
 
   const paraRoleMap = useMemo(() => {
     const map = new Map<number, JudgmentSectionRole>();
@@ -518,9 +585,19 @@ export default function JudgmentAIReaderModal({
 
             {/* Sticky Transcript Toolbar + In-Judgment Search */}
             <div className="sticky top-0 z-10 bg-white/95 backdrop-blur py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                {readerLang === 'hi' ? 'पूर्ण निर्णय पाठ' : 'Judgment Transcript'} ({paragraphs.length} paras)
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  {readerLang === 'hi' ? 'पूर्ण निर्णय पाठ' : 'Judgment Transcript'} ({paragraphs.length} paras)
+                </span>
+                {translating && (
+                  <span className="text-[11px] font-semibold text-amber-700 flex items-center gap-1 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                    <Loader2 className="w-3 h-3 animate-spin" /> हिंदी अनुवाद हो रहा है...
+                  </span>
+                )}
+                {translateError && readerLang === 'hi' && (
+                  <span className="text-[10px] text-rose-600 font-semibold">{translateError}</span>
+                )}
+              </div>
 
               <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
                 <div className="relative flex-1 sm:w-56">
@@ -568,8 +645,11 @@ export default function JudgmentAIReaderModal({
                 if (showOnlyHighlighted && !isHighlighted) return null;
                 if (searchTerm && !matchesSearch) return null;
 
-                const pageMatch = para.match(/\[Page\s+(\d+)\]/i);
-                const cleanPara = para.replace(/\[Page\s+\d+\]\s*/gi, '').trim();
+                const detail = paraDetails[idx] || { pageNum: 1, pointNum: null, cleanPara: para };
+                const displayText =
+                  readerLang === 'hi' && translatedParas?.[idx]
+                    ? translatedParas[idx]
+                    : detail.cleanPara;
 
                 const renderParaText = (txt: string) => {
                   if (!searchTerm) return txt;
@@ -586,24 +666,26 @@ export default function JudgmentAIReaderModal({
                   );
                 };
 
+                const citeLocation = detail.pointNum
+                  ? `Page ${detail.pageNum}, Point ${detail.pointNum}`
+                  : `Page ${detail.pageNum}, Para ${pNum}`;
+
                 return (
                   <div
                     id={`judgment-para-${pNum}`}
                     key={pNum}
-                    className={`group p-3.5 rounded-xl text-[13px] leading-[1.7] text-slate-800 transition ${
-                      isHighlighted && meta ? meta.paraClass : 'bg-slate-50/60 border border-slate-100'
+                    className={`group p-3.5 rounded-xl text-[13px] leading-[1.7] text-slate-900 transition ${
+                      isHighlighted && meta ? meta.paraClass : 'bg-slate-50/70 border border-slate-200'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] font-mono font-bold text-slate-500 bg-white/80 px-1.5 py-0.5 rounded border border-slate-200">
-                          P{pNum}
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-bold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-300">
+                          Page {detail.pageNum}
                         </span>
-                        {pageMatch && (
-                          <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                            Page {pageMatch[1]}
-                          </span>
-                        )}
+                        <span className="text-[10px] font-mono font-bold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                          {detail.pointNum ? `Pt. ${detail.pointNum}` : `P${pNum}`}
+                        </span>
                         {isHighlighted && meta && (
                           <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${meta.badgeClass}`}>
                             {readerLang === 'hi' ? meta.labelHi : meta.labelEn}
@@ -612,15 +694,15 @@ export default function JudgmentAIReaderModal({
                       </div>
                       <button
                         type="button"
-                        onClick={() => copyText(`"${cleanPara}"\n— ${judgment.citation} [Para ${pNum}]`, `para-${pNum}`)}
-                        className="opacity-70 group-hover:opacity-100 text-[10px] font-semibold text-slate-500 hover:text-indigo-700 flex items-center gap-1 bg-white/80 px-2 py-0.5 rounded border border-slate-200"
-                        title="Copy quote with citation"
+                        onClick={() => copyText(`"${displayText}"\n— ${judgment.citation} [${citeLocation}]`, `para-${pNum}`)}
+                        className="opacity-80 group-hover:opacity-100 text-[10px] font-semibold text-slate-600 hover:text-indigo-700 flex items-center gap-1 bg-white px-2 py-0.5 rounded border border-slate-300"
+                        title="Copy quote with page & point citation"
                       >
                         {copiedId === `para-${pNum}` ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
                         <span>{copiedId === `para-${pNum}` ? 'Copied' : 'Cite Quote'}</span>
                       </button>
                     </div>
-                    <p className="font-sans">{renderParaText(cleanPara)}</p>
+                    <p className="font-sans">{renderParaText(displayText)}</p>
                   </div>
                 );
               })}
