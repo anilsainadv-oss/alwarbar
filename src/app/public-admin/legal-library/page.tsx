@@ -191,45 +191,67 @@ export default function AdminLegalLibraryPage() {
     setSyncError(null);
     setError('');
     try {
-      const res = await fetch('/api/admin/public/legal-library/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          court: syncTargetCourt,
-          dryRun: syncDryRun
-        })
-      });
-      const rawText = await res.text();
-      let data: any = null;
-      try {
-        data = rawText ? JSON.parse(rawText) : null;
-      } catch {
-        data = null;
-      }
-      if (!res.ok || !data) {
-        throw new Error(
-          data?.error || `Court sync failed (HTTP ${res.status}${rawText ? `: ${rawText.slice(0, 120).replace(/<[^>]+>/g, ' ').trim()}` : ''})`
+      // Split "all" into two separate fast requests so Hostinger never hits 504 Gateway Time-out
+      const courtsToRun: Array<'supreme_court' | 'rajasthan_high_court'> =
+        syncTargetCourt === 'all'
+          ? ['supreme_court', 'rajasthan_high_court']
+          : [syncTargetCourt];
+
+      let ingestedCount = 0;
+      let dupCount = 0;
+      let failedCount = 0;
+      const allFailures: Array<{ citation?: string; reason?: string }> = [];
+      const notes: string[] = [];
+
+      for (const court of courtsToRun) {
+        setSyncResultMessage(
+          `Syncing ${court === 'supreme_court' ? 'Supreme Court of India' : 'Rajasthan High Court'}...`
         );
+        const res = await fetch('/api/admin/public/legal-library/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            court,
+            dryRun: syncDryRun
+          })
+        });
+        const rawText = await res.text();
+        let data: any = null;
+        try {
+          data = rawText ? JSON.parse(rawText) : null;
+        } catch {
+          data = null;
+        }
+        if (!res.ok || !data) {
+          throw new Error(
+            data?.error ||
+              `${court === 'supreme_court' ? 'Supreme Court' : 'Rajasthan HC'} sync failed (HTTP ${res.status})`
+          );
+        }
+        ingestedCount += data.summary?.newlyIngestedCount || 0;
+        dupCount += data.summary?.skippedDuplicatesCount || 0;
+        failedCount += data.summary?.failedDownloadsCount || 0;
+        if (Array.isArray(data.failures)) allFailures.push(...data.failures);
+        const statusMsg =
+          court === 'supreme_court'
+            ? data.supremeCourtStatus?.lastErrorMessage
+            : data.rajasthanHighCourtStatus?.lastErrorMessage;
+        if (statusMsg) notes.push(statusMsg);
       }
-      const ingestedCount = data.summary?.newlyIngestedCount || 0;
-      const dupCount = data.summary?.skippedDuplicatesCount || 0;
-      const failedCount = data.summary?.failedDownloadsCount || 0;
+
       const failureSummary =
-        Array.isArray(data.failures) && data.failures.length > 0
-          ? ` | Failures: ${data.failures
+        allFailures.length > 0
+          ? ` | Failures: ${allFailures
               .slice(0, 3)
-              .map((f: { citation?: string; reason?: string }) => `${f.citation || 'Item'}: ${f.reason || 'Failed'}`)
+              .map(f => `${f.citation || 'Item'}: ${f.reason || 'Failed'}`)
               .join(' ; ')}`
           : '';
-      const scErr =
-        data.supremeCourtStatus?.lastErrorMessage && failedCount === 0 && ingestedCount === 0
-          ? ` | Note: ${data.supremeCourtStatus.lastErrorMessage}`
-          : '';
+      const noteSummary = notes.length > 0 ? ` | Note: ${notes.join(' | ')}` : '';
 
       setSyncResultMessage(
         syncDryRun
-          ? `[DRY-RUN VERIFIED] Found ${ingestedCount} candidate(s), ${dupCount} duplicate(s) prevented, ${failedCount} failed.${failureSummary}${scErr}`
-          : `Sync Completed: ${ingestedCount} judgment(s) queued for Admin Approval, ${dupCount} duplicate(s) prevented, ${failedCount} failed.${failureSummary}${scErr}`
+          ? `[DRY-RUN VERIFIED] Found ${ingestedCount} candidate(s), ${dupCount} duplicate(s) prevented, ${failedCount} failed.${failureSummary}${noteSummary}`
+          : `Sync Completed: ${ingestedCount} judgment(s) queued for Admin Approval, ${dupCount} duplicate(s) prevented, ${failedCount} failed.${failureSummary}${noteSummary}`
       );
       if (failedCount > 0 && ingestedCount === 0) {
         const errMsg = `Court sync had ${failedCount} failure(s).${failureSummary}`;

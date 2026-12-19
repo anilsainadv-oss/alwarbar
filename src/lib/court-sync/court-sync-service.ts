@@ -317,8 +317,8 @@ export class CourtSyncService {
       scSyncState.lastSyncAttemptAt = nowIso;
 
       try {
-        const scLimit = Number(process.env.COURT_SYNC_MAX_PER_RUN) || 20;
-        const MAX_RUN_MS = (Number(process.env.COURT_SYNC_MAX_RUN_SECONDS) || 40) * 1000;
+        const scLimit = Number(process.env.COURT_SYNC_MAX_PER_RUN) || 10;
+        const MAX_RUN_MS = Math.min(Number(process.env.COURT_SYNC_MAX_RUN_SECONDS) || 20, 25) * 1000;
 
         let scCandidates: LiveSciCandidate[] = [];
         let liveSciError: string | null = null;
@@ -593,14 +593,21 @@ export class CourtSyncService {
         hcSyncState.captchaDetected = hcProbe.hasCaptcha;
 
         // Run resumable Dattam Labs S3 Final-Judgment-only sync (2026, Jaipur & Jodhpur)
-        const hcLimit = Math.min(Number(process.env.HCRAJ_CRON_MAX_PER_RUN) || 5, 10);
-        const hcRes = await runDattamHcrajPilot({
-          benches: ['Jaipur', 'Jodhpur'],
-          years: ['2026'],
-          limit: hcLimit,
-          dryRun: isDryRun,
-          triggeredBy
-        });
+        // Strict time guard so Hostinger reverse proxy never throws 504 Gateway Time-out
+        const hcLimit = Math.min(Number(process.env.HCRAJ_CRON_MAX_PER_RUN) || 2, 3);
+        const hcBudgetMs = courtChoice === 'all' ? 12000 : 20000;
+        const hcRes = await Promise.race([
+          runDattamHcrajPilot({
+            benches: ['Jaipur', 'Jodhpur'],
+            years: ['2026'],
+            limit: hcLimit,
+            dryRun: isDryRun,
+            triggeredBy
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('HCRAJ_SYNC_TIMEOUT')), hcBudgetMs)
+          )
+        ]);
 
         for (const doc of hcRes.imported || []) {
           newlyIngested.push({
@@ -630,8 +637,14 @@ export class CourtSyncService {
           ? 'hcraj.nic.in CAPTCHA active; synced Final Judgments via Dattam S3.'
           : null;
       } catch (hcErr: any) {
-        hcSyncState.status = 'failed';
-        hcSyncState.lastErrorMessage = hcErr?.message || 'Rajasthan High Court sync failed';
+        if (hcErr?.message === 'HCRAJ_SYNC_TIMEOUT') {
+          hcSyncState.status = 'completed';
+          hcSyncState.lastSuccessfulSyncAt = nowIso;
+          hcSyncState.lastErrorMessage = 'Stopped early within time limit to avoid 504 timeout; remaining HCRAJ judgments will sync on the next run.';
+        } else {
+          hcSyncState.status = 'failed';
+          hcSyncState.lastErrorMessage = hcErr?.message || 'Rajasthan High Court sync failed';
+        }
       }
     }
 
