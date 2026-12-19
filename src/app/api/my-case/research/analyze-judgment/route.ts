@@ -214,12 +214,14 @@ export async function POST(req: Request) {
       }
 
       const numbered = items.map((t, i) => `[${i}] ${t.slice(0, 1200)}`).join('\n\n');
-      const transPrompt = `Translate each numbered Indian court judgment paragraph below into clear, faithful, easy-to-understand Hindi (सरल विधिक हिंदी). Preserve case citations, act names, section numbers, dates, and numeric point numbers exactly.
-Return ONLY valid JSON: { "translated": ["hindi para 0", "hindi para 1", ...] } with EXACTLY ${items.length} items in the exact same order.
+      const transPrompt = `Translate each numbered Indian court judgment paragraph into clear, concise, faithful Hindi (सरल विधिक हिंदी). Keep citations, act names, sections, dates, and point numbers unchanged.
+Return ONLY valid JSON: {"translated":["..."]} with EXACTLY ${items.length} strings in the same order.
 
 ${numbered}`;
 
-      const tRes = await callGeminiGenerateContent(apiKey, models, {
+      // Prioritize fastest Flash-Lite model for low-latency batch translation
+      const fastModels = Array.from(new Set(['gemini-3.5-flash-lite', ...models]));
+      const tRes = await callGeminiGenerateContent(apiKey, fastModels, {
         contents: [{ parts: [{ text: transPrompt }] }],
         generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
       });
@@ -227,8 +229,14 @@ ${numbered}`;
       if (!tRes.ok) {
         return NextResponse.json({ error: `Translation unavailable (HTTP ${tRes.status}).` }, { status: 502 });
       }
-      const rawTxt = tRes.data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const parsedJson = JSON.parse(rawTxt);
+      const rawTxt = (tRes.data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+      const cleanedTxt = rawTxt.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      let parsedJson: { translated?: unknown[] } | null = null;
+      try {
+        parsedJson = JSON.parse(cleanedTxt);
+      } catch {
+        return NextResponse.json({ error: 'Translation format error. Please retry.' }, { status: 502 });
+      }
       const translated: string[] = Array.isArray(parsedJson?.translated)
         ? parsedJson.translated.map((s: unknown, idx: number) => (typeof s === 'string' && s.trim() ? s.trim() : items[idx]))
         : items;

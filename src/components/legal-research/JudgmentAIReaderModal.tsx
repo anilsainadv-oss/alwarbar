@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sparkles,
   Download,
@@ -153,7 +153,9 @@ export default function JudgmentAIReaderModal({
   const [headnoteExpanded, setHeadnoteExpanded] = useState(true);
   const [translatedParas, setTranslatedParas] = useState<string[] | null>(null);
   const [translating, setTranslating] = useState(false);
+  const [translateProgress, setTranslateProgress] = useState<{ done: number; total: number } | null>(null);
   const [translateError, setTranslateError] = useState('');
+  const translatedKeyRef = useRef<string | null>(null);
 
   // Talk with Judgment Chat State
   const [chatInput, setChatInput] = useState('');
@@ -165,7 +167,9 @@ export default function JudgmentAIReaderModal({
     setAnalyzing(true);
     setAnalysis(null);
     setTranslatedParas(null);
+    setTranslateProgress(null);
     setTranslateError('');
+    translatedKeyRef.current = null;
     setActiveSections(SECTION_META.map(m => m.key));
     setChatMessages([]);
 
@@ -219,53 +223,133 @@ export default function JudgmentAIReaderModal({
   }, [paragraphs]);
 
   useEffect(() => {
-    if (readerLang !== 'hi' || paraDetails.length === 0 || translatedParas || translating) return;
+    if (readerLang !== 'hi' || paraDetails.length === 0) return;
+
+    const allTexts = paraDetails.map(d => d.cleanPara);
+    const cacheKey = `aba_hi_trans_v1:${judgment.id || judgment.citation}:${allTexts.length}`;
+    if (translatedKeyRef.current === cacheKey) return;
+    translatedKeyRef.current = cacheKey;
+
     let cancelled = false;
+
+    // Instant 0ms restore from browser localStorage if already translated
+    try {
+      const saved = localStorage.getItem(cacheKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length === allTexts.length) {
+          setTranslatedParas(parsed);
+          return;
+        }
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+
     setTranslating(true);
     setTranslateError('');
+    setTranslateProgress({ done: 0, total: allTexts.length });
+
+    const fetchBatch = async (start: number, slice: string[], batchIndex: number) => {
+      const res = await fetch('/api/my-case/research/analyze-judgment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'translate',
+          document_id: judgment.id,
+          citation: judgment.citation,
+          paragraphs_to_translate: slice,
+          batch_index: batchIndex
+        })
+      });
+      const raw = await res.text();
+      const data = JSON.parse(raw);
+      if (!res.ok || !Array.isArray(data.translated)) {
+        throw new Error(data.error || 'Translation temporarily unavailable.');
+      }
+      return { start, translated: data.translated as string[] };
+    };
 
     (async () => {
       try {
-        const allTexts = paraDetails.map(d => d.cleanPara);
         const result: string[] = [...allTexts];
-        const BATCH = 12;
-        for (let i = 0; i < allTexts.length; i += BATCH) {
-          if (cancelled) return;
-          const slice = allTexts.slice(i, i + BATCH);
-          const res = await fetch('/api/my-case/research/analyze-judgment', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              mode: 'translate',
-              document_id: judgment.id,
-              citation: judgment.citation,
-              paragraphs_to_translate: slice,
-              batch_index: Math.floor(i / BATCH)
-            })
+        let doneCount = 0;
+
+        // 1) Translate first 10 paragraphs immediately so top screen shows Hindi fast
+        const FIRST_BATCH = 10;
+        const firstSlice = allTexts.slice(0, FIRST_BATCH);
+        const firstOut = await fetchBatch(0, firstSlice, 0);
+        if (cancelled) return;
+        for (let j = 0; j < firstOut.translated.length; j++) {
+          result[firstOut.start + j] = firstOut.translated[j];
+        }
+        doneCount += firstSlice.length;
+        setTranslatedParas([...result]);
+        setTranslateProgress({ done: doneCount, total: allTexts.length });
+
+        // 2) Translate remaining paragraphs in larger parallel batches (max 3 concurrent)
+        const BATCH = 20;
+        const jobs: Array<{ start: number; slice: string[]; batchIndex: number }> = [];
+        for (let i = FIRST_BATCH; i < allTexts.length; i += BATCH) {
+          jobs.push({
+            start: i,
+            slice: allTexts.slice(i, i + BATCH),
+            batchIndex: Math.floor((i - FIRST_BATCH) / BATCH) + 1
           });
-          const raw = await res.text();
-          const data = JSON.parse(raw);
-          if (res.ok && Array.isArray(data.translated)) {
-            for (let j = 0; j < data.translated.length; j++) {
-              result[i + j] = data.translated[j];
+        }
+
+        const CONCURRENCY = 3;
+        let cursor = 0;
+        let firstError: string | null = null;
+        const worker = async () => {
+          while (cursor < jobs.length && !cancelled) {
+            const job = jobs[cursor++];
+            try {
+              const out = await fetchBatch(job.start, job.slice, job.batchIndex);
+              if (cancelled) return;
+              for (let j = 0; j < out.translated.length; j++) {
+                result[out.start + j] = out.translated[j];
+              }
+              doneCount += job.slice.length;
+              setTranslatedParas([...result]);
+              setTranslateProgress({ done: doneCount, total: allTexts.length });
+            } catch (err: any) {
+              if (!firstError) firstError = err?.message || 'Translation temporarily unavailable.';
             }
-            if (!cancelled) setTranslatedParas([...result]);
-          } else if (!cancelled) {
-            setTranslateError(data.error || 'Translation temporarily unavailable.');
-            break;
+          }
+        };
+
+        await Promise.all(Array.from({ length: Math.min(CONCURRENCY, jobs.length) }, () => worker()));
+
+        if (!cancelled) {
+          if (firstError) {
+            setTranslateError(firstError);
+            translatedKeyRef.current = null;
+          } else {
+            try {
+              localStorage.setItem(cacheKey, JSON.stringify(result));
+            } catch {
+              // Ignore quota exceeded
+            }
           }
         }
-      } catch {
-        if (!cancelled) setTranslateError('Translation temporarily unavailable.');
+      } catch (err: any) {
+        if (!cancelled) {
+          setTranslateError(err?.message || 'Translation temporarily unavailable.');
+          translatedKeyRef.current = null;
+        }
       } finally {
-        if (!cancelled) setTranslating(false);
+        if (!cancelled) {
+          setTranslating(false);
+          setTranslateProgress(null);
+        }
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [readerLang, paraDetails, translatedParas, translating, judgment.id, judgment.citation]);
+  }, [readerLang, paraDetails, judgment.id, judgment.citation]);
 
   const paraRoleMap = useMemo(() => {
     const map = new Map<number, JudgmentSectionRole>();
@@ -591,7 +675,8 @@ export default function JudgmentAIReaderModal({
                 </span>
                 {translating && (
                   <span className="text-[11px] font-semibold text-amber-700 flex items-center gap-1 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                    <Loader2 className="w-3 h-3 animate-spin" /> हिंदी अनुवाद हो रहा है...
+                    <Loader2 className="w-3 h-3 animate-spin" /> हिंदी अनुवाद...
+                    {translateProgress ? ` (${translateProgress.done}/${translateProgress.total})` : ''}
                   </span>
                 )}
                 {translateError && readerLang === 'hi' && (
