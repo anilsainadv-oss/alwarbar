@@ -135,6 +135,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/guide" className="hover:text-amber-300 transition font-medium">
+                  New Advocate Guide (Step-by-Step)
+                </Link>
+              </li>
+              <li>
                 <Link href="/my-case" className="text-amber-400 font-medium hover:underline">
                   My Case — Private AI Legal Office
                 </Link>
