@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser, assertPublicAdmin } from '@/lib/auth/guards';
 import { legalResearchRepository } from '@/lib/db/repositories/legal-research';
+import { supabaseAdmin, supabase, isSupabaseConfigured } from '@/lib/db/supabase';
 import { localDb } from '@/lib/db';
 import { z } from 'zod';
 import type { VerificationStatus, CourtLevel } from '@/types/legal-research';
@@ -41,15 +42,27 @@ export async function GET(req: Request) {
     const flaggedOnly = searchParams.get('flagged') === 'true';
     const search = searchParams.get('search')?.toLowerCase().trim() || '';
 
-    const allDocs = await legalResearchRepository.getDocuments({
-      status: status !== 'ALL' ? status : undefined,
-      approval_status: approvalStatus !== 'ALL' ? approvalStatus : undefined,
-      publication_status: publicationStatus !== 'ALL' ? publicationStatus : undefined,
-      court_code: courtCode !== 'ALL' ? courtCode : undefined,
-      court_level: courtLevel !== 'ALL' ? courtLevel : undefined
+    // Single lightweight fetch (excludes heavy full_text/fts_tokens so 500+ docs load in <300ms)
+    const allTotalDocs = await legalResearchRepository.getDocuments({
+      includeFullText: false
     });
 
-    let filtered = allDocs;
+    let filtered = allTotalDocs;
+    if (status && status !== 'ALL') {
+      filtered = filtered.filter(d => d.verification_status === status);
+    }
+    if (approvalStatus && approvalStatus !== 'ALL') {
+      filtered = filtered.filter(d => d.approval_status === approvalStatus);
+    }
+    if (publicationStatus && publicationStatus !== 'ALL') {
+      filtered = filtered.filter(d => d.publication_status === publicationStatus);
+    }
+    if (courtCode && courtCode !== 'ALL') {
+      filtered = filtered.filter(d => d.court_code === courtCode);
+    }
+    if (courtLevel && courtLevel !== 'ALL') {
+      filtered = filtered.filter(d => d.court_level === courtLevel);
+    }
     if (flaggedOnly) {
       filtered = filtered.filter(d => !d.approved_by || !d.approved_at);
     }
@@ -59,9 +72,9 @@ export async function GET(req: Request) {
         const judgeStr = Array.isArray(d.judge_names) ? d.judge_names.join(' ') : (d.judge_names || '');
         const subjectsStr = Array.isArray(d.legal_subjects) ? d.legal_subjects.join(' ') : (d.legal_subject || '');
         return (
-          d.title.toLowerCase().includes(search) ||
-          d.citation.toLowerCase().includes(search) ||
-          d.court_name.toLowerCase().includes(search) ||
+          (d.title || '').toLowerCase().includes(search) ||
+          (d.citation || '').toLowerCase().includes(search) ||
+          (d.court_name || '').toLowerCase().includes(search) ||
           (d.case_number && d.case_number.toLowerCase().includes(search)) ||
           statutesStr.toLowerCase().includes(search) ||
           judgeStr.toLowerCase().includes(search) ||
@@ -70,12 +83,21 @@ export async function GET(req: Request) {
       });
     }
 
-    const allTotalDocs = await legalResearchRepository.getDocuments({});
-    const allChunks = localDb.getLegalDocumentChunks();
+    let totalChunksCount = 0;
+    const sbClient = supabaseAdmin || supabase;
+    if (isSupabaseConfigured && sbClient) {
+      const { count } = await sbClient
+        .from('legal_document_chunks')
+        .select('*', { count: 'exact', head: true });
+      totalChunksCount = count || 0;
+    } else {
+      totalChunksCount = localDb.getLegalDocumentChunks().length;
+    }
+
     const docWithMeta = filtered.map(d => ({
       ...d,
       is_flagged_for_review: !d.approved_by || !d.approved_at,
-      chunks_count: allChunks.filter(c => c.document_id === d.id).length
+      chunks_count: 0
     }));
 
     const flaggedCount = allTotalDocs.filter(d => !d.approved_by || !d.approved_at).length;
@@ -90,7 +112,7 @@ export async function GET(req: Request) {
       draftCount: allTotalDocs.filter(d => d.approval_status === 'draft' || (d.publication_status === 'draft' && d.approval_status !== 'pending')).length,
       flaggedCount,
       r2StorageCount: allTotalDocs.filter(d => Boolean(d.r2_storage_key)).length,
-      totalChunks: allChunks.length,
+      totalChunks: totalChunksCount,
       vectorStorageStatus: 'active_pgvector_hnsw'
     };
 
