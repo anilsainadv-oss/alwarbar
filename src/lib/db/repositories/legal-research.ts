@@ -299,6 +299,7 @@ export const legalResearchRepository = {
     status?: string; 
     court_level?: string; 
     limit?: number;
+    offset?: number;
     approval_status?: string;
     publication_status?: string;
     court_code?: string;
@@ -306,25 +307,32 @@ export const legalResearchRepository = {
   }): Promise<LegalDocument[]> {
     const client = supabaseAdmin || supabase;
     if (isSupabaseConfigured && client) {
-      try {
-        const selectCols =
-          filter?.includeFullText === false
-            ? 'id, title, case_number, citation, court_name, court_level, court_code, bench, judgment_date, decision_type, judgment_type, case_type, judge_names, parties, legal_subjects, legal_subject, statutes, summary, summary_hi, language, r2_storage_key, pdf_sha256, ocr_status, approval_status, verification_status, publication_status, source_type, source_name, source_url, original_source_url, document_url, uploaded_by, verified_by, verified_at, approved_by, approved_at, rejected_by, rejected_at, rejection_reason, published_at, created_at, updated_at'
-            : '*';
-        let q = client.from('legal_documents').select(selectCols);
-        if (filter?.status) q = q.eq('verification_status', filter.status);
-        if (filter?.approval_status && filter.approval_status !== 'ALL') q = q.eq('approval_status', filter.approval_status);
-        if (filter?.publication_status && filter.publication_status !== 'ALL') q = q.eq('publication_status', filter.publication_status);
-        if (filter?.court_code && filter.court_code !== 'ALL') q = q.eq('court_code', filter.court_code);
-        if (filter?.court_level && filter.court_level !== 'ALL') q = q.eq('court_level', filter.court_level);
-        if (filter?.limit) q = q.limit(filter.limit);
-        const { data, error } = await q.order('created_at', { ascending: false });
-        if (!error && data) return data as unknown as LegalDocument[];
-      } catch {
-        // Fallback
+      const selectCols =
+        filter?.includeFullText === false
+          ? 'id, title, case_number, citation, court_name, court_level, court_code, bench, judgment_date, decision_type, judgment_type, case_type, judge_names, parties, legal_subjects, legal_subject, statutes, summary, summary_hi, language, r2_storage_key, pdf_sha256, ocr_status, approval_status, verification_status, publication_status, source_type, source_name, source_url, original_source_url, document_url, uploaded_by, verified_by, verified_at, approved_by, approved_at, rejected_by, rejected_at, rejection_reason, published_at, created_at, updated_at'
+          : '*';
+      let q = client.from('legal_documents').select(selectCols);
+      if (filter?.status) q = q.eq('verification_status', filter.status);
+      if (filter?.approval_status && filter.approval_status !== 'ALL') q = q.eq('approval_status', filter.approval_status);
+      if (filter?.publication_status && filter.publication_status !== 'ALL') q = q.eq('publication_status', filter.publication_status);
+      if (filter?.court_code && filter.court_code !== 'ALL') q = q.eq('court_code', filter.court_code);
+      if (filter?.court_level && filter.court_level !== 'ALL') q = q.eq('court_level', filter.court_level);
+      q = q.order('created_at', { ascending: false });
+      if (typeof filter?.offset === 'number' && typeof filter?.limit === 'number') {
+        q = q.range(filter.offset, filter.offset + filter.limit - 1);
+      } else if (filter?.limit) {
+        q = q.limit(filter.limit);
       }
+      const { data, error } = await q;
+      if (error) {
+        this._throwIfSupabaseRequired('getDocuments', error);
+      }
+      if (data) return data as unknown as LegalDocument[];
     }
 
+    if (process.env.NODE_ENV === 'production' || isSupabaseConfigured) {
+      throw new Error('Supabase client is unavailable for legal documents query.');
+    }
     return localDb.getLegalDocuments(filter);
   },
 

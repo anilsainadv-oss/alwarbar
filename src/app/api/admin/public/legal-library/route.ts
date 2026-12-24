@@ -41,67 +41,123 @@ export async function GET(req: Request) {
     const courtCode = searchParams.get('court_code') || undefined;
     const flaggedOnly = searchParams.get('flagged') === 'true';
     const search = searchParams.get('search')?.toLowerCase().trim() || '';
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+    const limit = Math.min(200, Math.max(10, parseInt(searchParams.get('limit') || '100', 10) || 100));
+    const offset = (page - 1) * limit;
 
-    // Single lightweight fetch (excludes heavy full_text/fts_tokens so 500+ docs load in <300ms)
-    const allTotalDocs = await legalResearchRepository.getDocuments({
-      includeFullText: false
-    });
+    const sbClient = supabaseAdmin || supabase;
+    if (isSupabaseConfigured && sbClient) {
+      const LIGHT_COLS =
+        'id, title, case_number, citation, court_name, court_level, court_code, bench, judgment_date, decision_type, judgment_type, case_type, judge_names, parties, legal_subjects, legal_subject, statutes, summary, summary_hi, language, r2_storage_key, pdf_sha256, ocr_status, approval_status, verification_status, publication_status, source_type, source_name, source_url, original_source_url, document_url, uploaded_by, verified_by, verified_at, approved_by, approved_at, rejected_by, rejected_at, rejection_reason, published_at, created_at, updated_at';
 
-    let filtered = allTotalDocs;
-    if (status && status !== 'ALL') {
-      filtered = filtered.filter(d => d.verification_status === status);
-    }
-    if (approvalStatus && approvalStatus !== 'ALL') {
-      filtered = filtered.filter(d => d.approval_status === approvalStatus);
-    }
-    if (publicationStatus && publicationStatus !== 'ALL') {
-      filtered = filtered.filter(d => d.publication_status === publicationStatus);
-    }
-    if (courtCode && courtCode !== 'ALL') {
-      filtered = filtered.filter(d => d.court_code === courtCode);
-    }
-    if (courtLevel && courtLevel !== 'ALL') {
-      filtered = filtered.filter(d => d.court_level === courtLevel);
-    }
-    if (flaggedOnly) {
-      filtered = filtered.filter(d => !d.approved_by || !d.approved_at);
-    }
-    if (search) {
-      filtered = filtered.filter(d => {
-        const statutesStr = Array.isArray(d.statutes) ? d.statutes.join(' ') : (d.statutes || '');
-        const judgeStr = Array.isArray(d.judge_names) ? d.judge_names.join(' ') : (d.judge_names || '');
-        const subjectsStr = Array.isArray(d.legal_subjects) ? d.legal_subjects.join(' ') : (d.legal_subject || '');
-        return (
-          (d.title || '').toLowerCase().includes(search) ||
-          (d.citation || '').toLowerCase().includes(search) ||
-          (d.court_name || '').toLowerCase().includes(search) ||
-          (d.case_number && d.case_number.toLowerCase().includes(search)) ||
-          statutesStr.toLowerCase().includes(search) ||
-          judgeStr.toLowerCase().includes(search) ||
-          subjectsStr.toLowerCase().includes(search)
-        );
+      let listQ = sbClient
+        .from('legal_documents')
+        .select(LIGHT_COLS, { count: 'exact' });
+
+      if (status && status !== 'ALL') listQ = listQ.eq('verification_status', status);
+      if (approvalStatus && approvalStatus !== 'ALL') listQ = listQ.eq('approval_status', approvalStatus);
+      if (publicationStatus && publicationStatus !== 'ALL') listQ = listQ.eq('publication_status', publicationStatus);
+      if (courtCode && courtCode !== 'ALL') listQ = listQ.eq('court_code', courtCode);
+      if (courtLevel && courtLevel !== 'ALL') listQ = listQ.eq('court_level', courtLevel);
+      if (flaggedOnly) listQ = listQ.or('approved_by.is.null,approved_at.is.null');
+      if (search) {
+        const escaped = search.replace(/[%_,()]/g, ' ').trim();
+        if (escaped) {
+          listQ = listQ.or(
+            `title.ilike.%${escaped}%,citation.ilike.%${escaped}%,court_name.ilike.%${escaped}%,case_number.ilike.%${escaped}%,legal_subject.ilike.%${escaped}%`
+          );
+        }
+      }
+
+      const [
+        listRes,
+        totalRes,
+        verifiedRes,
+        pendingRes,
+        approvedRes,
+        publishedRes,
+        rejectedRes,
+        draftRes,
+        flaggedRes,
+        r2Res,
+        chunksRes
+      ] = await Promise.all([
+        listQ.order('created_at', { ascending: false }).range(offset, offset + limit - 1),
+        sbClient.from('legal_documents').select('*', { count: 'exact', head: true }),
+        sbClient.from('legal_documents').select('*', { count: 'exact', head: true }).eq('verification_status', 'verified'),
+        sbClient.from('legal_documents').select('*', { count: 'exact', head: true }).eq('approval_status', 'pending'),
+        sbClient.from('legal_documents').select('*', { count: 'exact', head: true }).or('approval_status.eq.approved,verification_status.eq.verified'),
+        sbClient.from('legal_documents').select('*', { count: 'exact', head: true }).eq('publication_status', 'published').or('approval_status.eq.approved,verification_status.eq.verified'),
+        sbClient.from('legal_documents').select('*', { count: 'exact', head: true }).or('approval_status.eq.rejected,verification_status.eq.rejected'),
+        sbClient.from('legal_documents').select('*', { count: 'exact', head: true }).eq('publication_status', 'draft').neq('approval_status', 'pending'),
+        sbClient.from('legal_documents').select('*', { count: 'exact', head: true }).or('approved_by.is.null,approved_at.is.null'),
+        sbClient.from('legal_documents').select('*', { count: 'exact', head: true }).not('r2_storage_key', 'is', null),
+        sbClient.from('legal_document_chunks').select('*', { count: 'exact', head: true })
+      ]);
+
+      if (listRes.error) {
+        throw new Error(`Supabase legal_documents query failed: ${listRes.error.message}`);
+      }
+
+      const rows = (listRes.data || []) as Array<Record<string, any>>;
+      const docWithMeta = rows.map(d => ({
+        ...d,
+        is_flagged_for_review: !d.approved_by || !d.approved_at,
+        chunks_count: 0
+      }));
+
+      const totalMatching = listRes.count ?? rows.length;
+      const metrics = {
+        totalDocuments: totalRes.count ?? 0,
+        verifiedCount: verifiedRes.count ?? 0,
+        pendingCount: pendingRes.count ?? 0,
+        approvedCount: approvedRes.count ?? 0,
+        publishedCount: publishedRes.count ?? 0,
+        rejectedCount: rejectedRes.count ?? 0,
+        draftCount: draftRes.count ?? 0,
+        flaggedCount: flaggedRes.count ?? 0,
+        r2StorageCount: r2Res.count ?? 0,
+        totalChunks: chunksRes.count ?? 0,
+        vectorStorageStatus: 'active_pgvector_hnsw'
+      };
+
+      return NextResponse.json({
+        success: true,
+        documents: docWithMeta,
+        metrics,
+        pagination: {
+          page,
+          limit,
+          totalMatching,
+          totalPages: Math.max(1, Math.ceil(totalMatching / limit))
+        }
       });
     }
 
-    let totalChunksCount = 0;
-    const sbClient = supabaseAdmin || supabase;
-    if (isSupabaseConfigured && sbClient) {
-      const { count } = await sbClient
-        .from('legal_document_chunks')
-        .select('*', { count: 'exact', head: true });
-      totalChunksCount = count || 0;
-    } else {
-      totalChunksCount = localDb.getLegalDocumentChunks().length;
+    // Local dev fallback only when Supabase is NOT configured
+    const allTotalDocs = await legalResearchRepository.getDocuments({ includeFullText: false });
+    let filtered = allTotalDocs;
+    if (status && status !== 'ALL') filtered = filtered.filter(d => d.verification_status === status);
+    if (approvalStatus && approvalStatus !== 'ALL') filtered = filtered.filter(d => d.approval_status === approvalStatus);
+    if (publicationStatus && publicationStatus !== 'ALL') filtered = filtered.filter(d => d.publication_status === publicationStatus);
+    if (courtCode && courtCode !== 'ALL') filtered = filtered.filter(d => d.court_code === courtCode);
+    if (courtLevel && courtLevel !== 'ALL') filtered = filtered.filter(d => d.court_level === courtLevel);
+    if (flaggedOnly) filtered = filtered.filter(d => !d.approved_by || !d.approved_at);
+    if (search) {
+      filtered = filtered.filter(d =>
+        (d.title || '').toLowerCase().includes(search) ||
+        (d.citation || '').toLowerCase().includes(search) ||
+        (d.court_name || '').toLowerCase().includes(search) ||
+        (d.case_number && d.case_number.toLowerCase().includes(search))
+      );
     }
-
-    const docWithMeta = filtered.map(d => ({
+    const totalChunksCount = localDb.getLegalDocumentChunks().length;
+    const paged = filtered.slice(offset, offset + limit);
+    const docWithMeta = paged.map(d => ({
       ...d,
       is_flagged_for_review: !d.approved_by || !d.approved_at,
       chunks_count: 0
     }));
-
-    const flaggedCount = allTotalDocs.filter(d => !d.approved_by || !d.approved_at).length;
-
     const metrics = {
       totalDocuments: allTotalDocs.length,
       verifiedCount: allTotalDocs.filter(d => d.verification_status === 'verified').length,
@@ -110,7 +166,7 @@ export async function GET(req: Request) {
       publishedCount: allTotalDocs.filter(d => d.publication_status === 'published' && (d.approval_status === 'approved' || d.verification_status === 'verified')).length,
       rejectedCount: allTotalDocs.filter(d => d.approval_status === 'rejected' || d.verification_status === 'rejected').length,
       draftCount: allTotalDocs.filter(d => d.approval_status === 'draft' || (d.publication_status === 'draft' && d.approval_status !== 'pending')).length,
-      flaggedCount,
+      flaggedCount: allTotalDocs.filter(d => !d.approved_by || !d.approved_at).length,
       r2StorageCount: allTotalDocs.filter(d => Boolean(d.r2_storage_key)).length,
       totalChunks: totalChunksCount,
       vectorStorageStatus: 'active_pgvector_hnsw'
@@ -119,7 +175,13 @@ export async function GET(req: Request) {
     return NextResponse.json({
       success: true,
       documents: docWithMeta,
-      metrics
+      metrics,
+      pagination: {
+        page,
+        limit,
+        totalMatching: filtered.length,
+        totalPages: Math.max(1, Math.ceil(filtered.length / limit))
+      }
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unauthorized';

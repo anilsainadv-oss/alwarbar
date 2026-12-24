@@ -62,6 +62,8 @@ type AdminSection =
 export default function AdminLegalLibraryPage() {
   const [activeSection, setActiveSection] = useState<AdminSection>('PENDING');
   const [documents, setDocuments] = useState<DocumentWithMeta[]>([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 100, totalMatching: 0, totalPages: 1 });
   const [metrics, setMetrics] = useState<Metrics>({
     totalDocuments: 0,
     verifiedCount: 0,
@@ -272,11 +274,14 @@ export default function AdminLegalLibraryPage() {
   // ---------------------------------------------------------------------------
   // Load Documents & Metrics
   // ---------------------------------------------------------------------------
-  const loadData = async () => {
+  const loadData = async (pageOverride?: number) => {
     setLoading(true);
     setError('');
     try {
+      const targetPage = pageOverride ?? page;
       const params = new URLSearchParams();
+      params.set('page', String(targetPage));
+      params.set('limit', '100');
       if (courtFilter !== 'ALL') params.set('court_level', courtFilter);
       if (searchQuery.trim()) params.set('search', searchQuery.trim());
 
@@ -294,10 +299,11 @@ export default function AdminLegalLibraryPage() {
       }
 
       const res = await fetch(`/api/admin/public/legal-library?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to load legal documents library');
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
+      if (!res.ok) throw new Error(data?.error || `Failed to load legal documents library (HTTP ${res.status})`);
       if (data.documents) setDocuments(data.documents);
       if (data.metrics) setMetrics(data.metrics);
+      if (data.pagination) setPagination(data.pagination);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error fetching documents');
     } finally {
@@ -340,7 +346,8 @@ export default function AdminLegalLibraryPage() {
   };
 
   useEffect(() => {
-    loadData();
+    setPage(1);
+    loadData(1);
     loadR2Status();
     loadSyncTelemetry();
     if (activeSection === 'AUDIT_LOGS') {
@@ -350,7 +357,8 @@ export default function AdminLegalLibraryPage() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    loadData();
+    setPage(1);
+    loadData(1);
   };
 
   // ---------------------------------------------------------------------------
@@ -781,12 +789,21 @@ export default function AdminLegalLibraryPage() {
       )}
 
       {error && (
-        <div className="p-3.5 bg-red-50 border border-red-200 text-red-900 rounded-xl text-xs flex items-center justify-between">
+        <div className="p-3.5 bg-red-50 border border-red-200 text-red-900 rounded-xl text-xs flex items-center justify-between gap-3">
           <div className="flex items-center space-x-2">
             <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
             <span>{error}</span>
           </div>
-          <button onClick={() => setError('')}><X className="w-4 h-4 text-red-600" /></button>
+          <div className="flex items-center space-x-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => loadData(page)}
+              className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded-md font-bold text-[11px] transition"
+            >
+              Retry
+            </button>
+            <button onClick={() => setError('')}><X className="w-4 h-4 text-red-600" /></button>
+          </div>
         </div>
       )}
 
@@ -2066,6 +2083,40 @@ export default function AdminLegalLibraryPage() {
                   </div>
                 );
               })}
+
+              {pagination.totalPages > 1 && (
+                <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <span className="text-slate-600">
+                    Showing page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong> ({pagination.totalMatching} total matching)
+                  </span>
+                  <div className="flex items-center space-x-2">
+                    <button
+                      type="button"
+                      disabled={pagination.page <= 1 || loading}
+                      onClick={() => {
+                        const prev = Math.max(1, page - 1);
+                        setPage(prev);
+                        loadData(prev);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 font-semibold"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pagination.page >= pagination.totalPages || loading}
+                      onClick={() => {
+                        const next = Math.min(pagination.totalPages, page + 1);
+                        setPage(next);
+                        loadData(next);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 font-semibold"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
