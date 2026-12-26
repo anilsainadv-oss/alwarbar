@@ -1912,7 +1912,14 @@ export default function AdminLegalLibraryPage() {
                     <button
                       key={`${chip.label}-${chip.query}`}
                       type="button"
-                      onClick={() => setSearchQuery(chip.query)}
+                      onClick={() => {
+                        setSearchQuery(chip.query);
+                        setPage(1);
+                        // If currently on an empty tab (e.g. PENDING with 0 docs), jump to ALL_DOCS so matches show immediately
+                        if (activeSection === 'PENDING' && metrics.pendingCount === 0) {
+                          setActiveSection('ALL_DOCS');
+                        }
+                      }}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition inline-flex items-center gap-1.5 ${
                         searchQuery.toLowerCase() === chip.query.toLowerCase()
                           ? 'bg-indigo-600 text-white border-indigo-600'

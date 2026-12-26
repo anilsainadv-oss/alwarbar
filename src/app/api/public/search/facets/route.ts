@@ -43,17 +43,17 @@ const SECTION_PATTERNS: Array<{ label: string; query: string; re: RegExp }> = [
   { label: 'Order 22 Rule 3/4', query: 'Order 22', re: /\border\s+(?:xxii|22)\s+rule\s+[349]\b/i },
   { label: 'Order 41 Rule 27', query: 'Order 41', re: /\border\s+(?:xli|41)\s+rule\s+\d+/i },
   { label: 'Order 21 (Execution)', query: 'Order 21', re: /\border\s+(?:xxi|21)\s+rule\s+\d+/i },
-  { label: 'Section 100 CPC', query: 'Section 100', re: /\bsection\s+100\s+(?:of\s+(?:the\s+)?)?c\.?p\.?c\b|\bsecond\s+appeal\b/i },
-  { label: 'Section 96 CPC', query: 'Section 96', re: /\bsection\s+96\b|\bfirst\s+appeal\b/i },
-  { label: 'Section 115 CPC', query: 'Section 115', re: /\bsection\s+115\b|\brevision\s+petition\b/i },
+  { label: 'Section 100 CPC (Second Appeal)', query: 'Second Appeal', re: /\bsecond\s+appeal\b/i },
+  { label: 'Section 96 CPC (First Appeal)', query: 'First Appeal', re: /\bfirst\s+appeal\b/i },
+  { label: 'Section 115 CPC (Revision)', query: 'Revision Petition', re: /\brevision\s+petition\b/i },
   { label: 'Section 151 CPC', query: 'Section 151', re: /\bsection\s+151\b/i },
-  { label: 'Section 11 (Res Judicata)', query: 'res judicata', re: /\bres\s+judicata\b|\bsection\s+11\s+c\.?p\.?c\b/i },
-  { label: 'Section 5 Limitation', query: 'Section 5', re: /\bsection\s+5\s+(?:of\s+(?:the\s+)?)?limitation\b/i },
+  { label: 'Section 11 (Res Judicata)', query: 'res judicata', re: /\bres\s+judicata\b/i },
+  { label: 'Section 5 Limitation', query: 'Section 5', re: /\bsection\s+5\b/i },
   { label: 'Article 226', query: 'Article 226', re: /\barticle\s+226\b/i },
   { label: 'Article 227', query: 'Article 227', re: /\barticle\s+227\b/i },
   { label: 'Article 136', query: 'Article 136', re: /\barticle\s+136\b/i },
-  { label: 'Section 34 Arbitration', query: 'Section 34', re: /\bsection\s+34\s+(?:of\s+(?:the\s+)?)?(?:the\s+)?arbitration|\bsection\s+34\b/i },
-  { label: 'Section 11 Arbitration', query: 'Section 11', re: /\bsection\s+11\s+(?:of\s+(?:the\s+)?)?(?:the\s+)?arbitration/i }
+  { label: 'Section 34 Arbitration', query: 'Section 34', re: /\bsection\s+34\b/i },
+  { label: 'Section 11 Arbitration', query: 'Section 11', re: /\bsection\s+11\b/i }
 ];
 
 const cache = new Map<string, { ts: number; data: any }>();
