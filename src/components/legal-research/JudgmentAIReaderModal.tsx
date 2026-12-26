@@ -483,12 +483,32 @@ export default function JudgmentAIReaderModal({
               )}
               {citationGraph && (
                 <>
-                  <span className="text-[10px] font-bold bg-indigo-500/25 text-indigo-200 border border-indigo-400/40 px-2 py-0.5 rounded">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeadnoteExpanded(true);
+                      setTimeout(() => {
+                        document.getElementById('reader-citation-graph')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }, 80);
+                    }}
+                    className="text-[10px] font-bold bg-indigo-500/30 hover:bg-indigo-500/50 text-indigo-100 border border-indigo-400/50 px-2 py-0.5 rounded transition cursor-pointer"
+                    title="Jump to cited precedents"
+                  >
                     Cites {citationGraph.citesCount}
-                  </span>
-                  <span className="text-[10px] font-bold bg-purple-500/25 text-purple-200 border border-purple-400/40 px-2 py-0.5 rounded">
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeadnoteExpanded(true);
+                      setTimeout(() => {
+                        document.getElementById('reader-citation-graph')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }, 80);
+                    }}
+                    className="text-[10px] font-bold bg-purple-500/30 hover:bg-purple-500/50 text-purple-100 border border-purple-400/50 px-2 py-0.5 rounded transition cursor-pointer"
+                    title="Jump to judgments citing this case"
+                  >
                     Cited by {citationGraph.citedByCount}
-                  </span>
+                  </button>
                 </>
               )}
             </div>
@@ -675,43 +695,74 @@ export default function JudgmentAIReaderModal({
                     </div>
                   )}
 
-                  {citationGraph && citationGraph.cites.length > 0 && (
-                    <div className="space-y-1.5 pt-2 border-t border-amber-200/70">
+                  {citationGraph && (citationGraph.cites.length > 0 || citationGraph.citedBy.length > 0) && (
+                    <div id="reader-citation-graph" className="space-y-2 pt-2 border-t border-amber-200/70">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-900 block">
                         {readerLang === 'hi'
                           ? `साइटेशन ग्राफ (${citationGraph.citesCount} उद्धृत, ${citationGraph.citedByCount} द्वारा उद्धृत):`
                           : `Citation Graph (Cites ${citationGraph.citesCount} • Cited by ${citationGraph.citedByCount}):`}
                       </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {citationGraph.cites.slice(0, 14).map((edge, idx) => {
-                          const badgeCls =
-                            edge.treatment === 'overruled'
-                              ? 'bg-rose-100 text-rose-900 border-rose-300'
-                              : edge.treatment === 'distinguished'
-                                ? 'bg-amber-100 text-amber-900 border-amber-300'
-                                : edge.treatment === 'followed'
-                                  ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                                  : 'bg-slate-100 text-slate-800 border-slate-300';
-                          const trLabel =
-                            edge.treatment === 'overruled'
-                              ? 'Overruled'
-                              : edge.treatment === 'distinguished'
-                                ? 'Distinguished'
-                                : edge.treatment === 'followed'
-                                  ? 'Followed'
-                                  : 'Cited';
-                          return (
-                            <span
-                              key={idx}
-                              title={edge.linkedTitle ? `In Library: ${edge.linkedTitle}` : trLabel}
-                              className={`text-[10px] font-semibold border px-2 py-0.5 rounded-md inline-flex items-center gap-1 ${badgeCls}`}
-                            >
-                              <span>{edge.citation}</span>
-                              <span className="opacity-75 text-[9px] uppercase">• {trLabel}</span>
-                            </span>
-                          );
-                        })}
-                      </div>
+                      {citationGraph.cites.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {citationGraph.cites.slice(0, 14).map((edge, idx) => {
+                            const badgeCls =
+                              edge.treatment === 'overruled'
+                                ? 'bg-rose-100 hover:bg-rose-200 text-rose-900 border-rose-300'
+                                : edge.treatment === 'distinguished'
+                                  ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300'
+                                  : edge.treatment === 'followed'
+                                    ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border-emerald-300'
+                                    : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300';
+                            const trLabel =
+                              edge.treatment === 'overruled'
+                                ? 'Overruled'
+                                : edge.treatment === 'distinguished'
+                                  ? 'Distinguished'
+                                  : edge.treatment === 'followed'
+                                    ? 'Followed'
+                                    : 'Cited';
+                            const targetHref = edge.linkedDocId
+                              ? `/my-case/research?q=${encodeURIComponent(edge.citation)}`
+                              : `/search?q=${encodeURIComponent(edge.citation)}`;
+                            return (
+                              <a
+                                key={idx}
+                                href={targetHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={edge.linkedTitle ? `Open in Library: ${edge.linkedTitle}` : `Search ${edge.citation}`}
+                                className={`text-[10px] font-semibold border px-2 py-0.5 rounded-md inline-flex items-center gap-1 transition ${badgeCls}`}
+                              >
+                                <span className="underline decoration-dotted">{edge.citation}</span>
+                                <span className="opacity-75 text-[9px] uppercase">• {trLabel}</span>
+                                {edge.linkedDocId && <span className="text-[9px] font-bold">↗</span>}
+                              </a>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {citationGraph.citedBy.length > 0 && (
+                        <div className="pt-1 space-y-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-purple-900 block">
+                            {readerLang === 'hi' ? 'इन निर्णयों में यह केस उद्धृत है (Cited by):' : 'Cited by Judgments in Library:'}
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {citationGraph.citedBy.slice(0, 10).map(rev => (
+                              <a
+                                key={rev.id}
+                                href={`/my-case/research?q=${encodeURIComponent(rev.citation)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[10px] font-semibold bg-purple-100 hover:bg-purple-200 text-purple-950 border border-purple-300 px-2 py-0.5 rounded-md inline-flex items-center gap-1 transition"
+                                title={rev.title}
+                              >
+                                <span className="underline decoration-dotted">{rev.citation}</span>
+                                <span className="text-[9px]">↗</span>
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
