@@ -92,13 +92,14 @@ function AILegalResearchDashboardContent() {
   const [downloadSuccessId, setDownloadSuccessId] = useState<string | null>(null);
   const [selectedJudgment, setSelectedJudgment] = useState<FullJudgmentRecord | null>(null);
 
-  // Quick suggestion pills (grounded in live SC & Rajasthan HC judgments)
+  // Quick suggestion pills (grounded in live SC & Rajasthan HC Civil & Revenue judgments)
   const SUGGESTION_PILLS = [
-    { label: 'Civil First Appeal & Injunction (HCRAJ)', query: 'Civil First Appeal Rajasthan High Court' },
-    { label: 'Motor Vehicles Territorial Jurisdiction (SC)', query: 'Motor Vehicles Act territorial jurisdiction MACT' },
-    { label: 'Criminal Appeal & Conviction (HCRAJ)', query: 'Criminal Appeal Rajasthan High Court' },
-    { label: 'Civil Writ Petition (Rajasthan HC)', query: 'Civil Writ Petition Rajasthan High Court' },
-    { label: 'Supreme Court 2026 Precedents (INSC)', query: 'Supreme Court of India 2026' }
+    { label: 'Order 39 Rule 1 & 2 (Injunction)', query: 'Order 39 Rule 1 and 2 temporary injunction' },
+    { label: 'Order 7 Rule 11 (Rejection of Plaint)', query: 'Order 7 Rule 11 CPC rejection of plaint' },
+    { label: 'Limitation Act Section 5', query: 'Limitation Act Section 5 condonation of delay' },
+    { label: 'Specific Relief & Sale Deed', query: 'Specific Relief Act specific performance sale deed' },
+    { label: 'Tenancy & Land Revenue (Rajasthan)', query: 'Rajasthan Tenancy Land Revenue khatedari' },
+    { label: 'Eviction & Rent Control', query: 'eviction rent control bonafide necessity' }
   ];
 
   // -------------------------------------------------------------

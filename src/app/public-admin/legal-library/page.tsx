@@ -80,6 +80,9 @@ export default function AdminLegalLibraryPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [courtFilter, setCourtFilter] = useState<string>('ALL');
+  const [yearFilter, setYearFilter] = useState<string>('ALL');
+  const [benchFilter, setBenchFilter] = useState<string>('ALL');
+  const [caseTypeFilter, setCaseTypeFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<JudgmentSortOption>('newest_decision');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -274,16 +277,21 @@ export default function AdminLegalLibraryPage() {
   // ---------------------------------------------------------------------------
   // Load Documents & Metrics
   // ---------------------------------------------------------------------------
-  const loadData = async (pageOverride?: number) => {
+  const loadData = async (pageOverride?: number, searchOverride?: string) => {
     setLoading(true);
     setError('');
     try {
       const targetPage = pageOverride ?? page;
+      const targetSearch = searchOverride !== undefined ? searchOverride : searchQuery;
       const params = new URLSearchParams();
       params.set('page', String(targetPage));
       params.set('limit', '100');
+      params.set('sort', sortBy);
       if (courtFilter !== 'ALL') params.set('court_level', courtFilter);
-      if (searchQuery.trim()) params.set('search', searchQuery.trim());
+      if (yearFilter !== 'ALL') params.set('year', yearFilter);
+      if (benchFilter !== 'ALL') params.set('bench', benchFilter);
+      if (caseTypeFilter !== 'ALL') params.set('case_type', caseTypeFilter);
+      if (targetSearch.trim()) params.set('search', targetSearch.trim());
 
       if (activeSection === 'PENDING') {
         params.set('approval_status', 'pending');
@@ -353,12 +361,21 @@ export default function AdminLegalLibraryPage() {
     if (activeSection === 'AUDIT_LOGS') {
       loadAuditLogs();
     }
-  }, [activeSection, courtFilter]);
+  }, [activeSection, courtFilter, yearFilter, benchFilter, caseTypeFilter, sortBy]);
+
+  // Debounced live search (auto-searches 350ms after typing stops)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setPage(1);
+      loadData(1, searchQuery);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(1);
-    loadData(1);
+    loadData(1, searchQuery);
   };
 
   // ---------------------------------------------------------------------------
@@ -1745,45 +1762,137 @@ export default function AdminLegalLibraryPage() {
       {(activeSection === 'PENDING' || activeSection === 'APPROVED' || activeSection === 'PUBLISHED' || activeSection === 'REJECTED_DRAFTS' || activeSection === 'ALL_DOCS') && (
         <div className="space-y-4">
           {/* Filter Toolbar */}
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-3">
-            <form onSubmit={handleSearchSubmit} className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Search by citation, case title, court, or statutory sections..."
-                className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </form>
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <div className="flex flex-col lg:flex-row gap-3">
+              <form onSubmit={handleSearchSubmit} className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  placeholder="Instant search: citation (2025 INSC 1025), party name, case no., or section..."
+                  className="w-full pl-9 pr-8 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </form>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={courtFilter}
-                onChange={e => setCourtFilter(e.target.value)}
-                className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-slate-50 font-semibold text-slate-700 focus:outline-none"
-              >
-                <option value="ALL">All Courts</option>
-                <option value="Supreme Court">Supreme Court of India</option>
-                <option value="High Court">Rajasthan High Court</option>
-              </select>
-
-              <div className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50">
-                <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+              <div className="flex flex-wrap items-center gap-2">
                 <select
-                  aria-label="Sort judgments"
-                  value={sortBy}
-                  onChange={e => setSortBy(e.target.value as JudgmentSortOption)}
-                  className="bg-transparent font-semibold text-slate-700 focus:outline-none"
+                  aria-label="Filter by court"
+                  value={courtFilter}
+                  onChange={e => setCourtFilter(e.target.value)}
+                  className="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-slate-50 font-semibold text-slate-700 focus:outline-none"
                 >
-                  <option value="newest_decision">Judgment Date (Newest)</option>
-                  <option value="oldest_decision">Judgment Date (Oldest)</option>
-                  <option value="recently_added">Recently Added / Synced</option>
-                  <option value="title_asc">Title (A → Z)</option>
-                  <option value="title_desc">Title (Z → A)</option>
-                  <option value="citation_asc">Citation (A → Z)</option>
+                  <option value="ALL">All Courts</option>
+                  <option value="Supreme Court">Supreme Court</option>
+                  <option value="High Court">Rajasthan HC</option>
                 </select>
+
+                <select
+                  aria-label="Filter by year"
+                  value={yearFilter}
+                  onChange={e => setYearFilter(e.target.value)}
+                  className="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-slate-50 font-semibold text-slate-700 focus:outline-none"
+                >
+                  <option value="ALL">All Years</option>
+                  <option value="2026">2026</option>
+                  <option value="2025">2025</option>
+                </select>
+
+                <select
+                  aria-label="Filter by bench"
+                  value={benchFilter}
+                  onChange={e => setBenchFilter(e.target.value)}
+                  className="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-slate-50 font-semibold text-slate-700 focus:outline-none"
+                >
+                  <option value="ALL">All Benches</option>
+                  <option value="Jaipur">Jaipur Bench</option>
+                  <option value="Jodhpur">Jodhpur Bench</option>
+                </select>
+
+                <select
+                  aria-label="Filter by case type"
+                  value={caseTypeFilter}
+                  onChange={e => setCaseTypeFilter(e.target.value)}
+                  className="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-slate-50 font-semibold text-slate-700 focus:outline-none"
+                >
+                  <option value="ALL">All Case Types</option>
+                  <option value="First Appeal">First Appeal</option>
+                  <option value="Second Appeal">Second Appeal</option>
+                  <option value="Revision">Revision</option>
+                  <option value="Miscellaneous Appeal">Misc. Appeal</option>
+                  <option value="Writ">Writ Petition</option>
+                  <option value="CIVIL APPEAL">SC Civil Appeal</option>
+                </select>
+
+                <div className="flex items-center space-x-1.5 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50">
+                  <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                  <select
+                    aria-label="Sort judgments"
+                    value={sortBy}
+                    onChange={e => setSortBy(e.target.value as JudgmentSortOption)}
+                    className="bg-transparent font-semibold text-slate-700 focus:outline-none"
+                  >
+                    <option value="newest_decision">Judgment Date (Newest)</option>
+                    <option value="oldest_decision">Judgment Date (Oldest)</option>
+                    <option value="recently_added">Recently Added / Synced</option>
+                    <option value="title_asc">Title (A → Z)</option>
+                    <option value="title_desc">Title (Z → A)</option>
+                    <option value="citation_asc">Citation (A → Z)</option>
+                  </select>
+                </div>
+
+                {(searchQuery || courtFilter !== 'ALL' || yearFilter !== 'ALL' || benchFilter !== 'ALL' || caseTypeFilter !== 'ALL') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setCourtFilter('ALL');
+                      setYearFilter('ALL');
+                      setBenchFilter('ALL');
+                      setCaseTypeFilter('ALL');
+                    }}
+                    className="px-2.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition"
+                  >
+                    Reset
+                  </button>
+                )}
               </div>
+            </div>
+
+            {/* One-Click Quick Filter Chips */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">Quick Search:</span>
+              {[
+                { label: 'Order 39 Injunction', q: 'Order 39' },
+                { label: 'Order 7 Rule 11', q: 'Order 7 Rule 11' },
+                { label: 'Limitation Act', q: 'Limitation' },
+                { label: 'Specific Relief', q: 'Specific Relief' },
+                { label: 'Tenancy / Revenue', q: 'revenue' },
+                { label: 'Eviction / Rent', q: 'eviction' }
+              ].map(chip => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => setSearchQuery(chip.q)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
+                    searchQuery.toLowerCase() === chip.q.toLowerCase()
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:border-indigo-300'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
             </div>
           </div>
 

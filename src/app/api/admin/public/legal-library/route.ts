@@ -41,6 +41,10 @@ export async function GET(req: Request) {
     const courtCode = searchParams.get('court_code') || undefined;
     const flaggedOnly = searchParams.get('flagged') === 'true';
     const search = searchParams.get('search')?.toLowerCase().trim() || '';
+    const yearFilter = searchParams.get('year') || '';
+    const benchFilter = searchParams.get('bench') || '';
+    const caseTypeFilter = searchParams.get('case_type')?.trim() || '';
+    const sortParam = searchParams.get('sort') || 'newest_decision';
     const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
     const limit = Math.min(200, Math.max(10, parseInt(searchParams.get('limit') || '100', 10) || 100));
     const offset = (page - 1) * limit;
@@ -59,14 +63,40 @@ export async function GET(req: Request) {
       if (publicationStatus && publicationStatus !== 'ALL') listQ = listQ.eq('publication_status', publicationStatus);
       if (courtCode && courtCode !== 'ALL') listQ = listQ.eq('court_code', courtCode);
       if (courtLevel && courtLevel !== 'ALL') listQ = listQ.eq('court_level', courtLevel);
+      if (yearFilter && yearFilter !== 'ALL' && /^\d{4}$/.test(yearFilter)) {
+        listQ = listQ.gte('judgment_date', `${yearFilter}-01-01`).lte('judgment_date', `${yearFilter}-12-31`);
+      }
+      if (benchFilter && benchFilter !== 'ALL') {
+        listQ = listQ.eq('bench', benchFilter);
+      }
+      if (caseTypeFilter && caseTypeFilter !== 'ALL') {
+        const ct = caseTypeFilter.replace(/[%_,()]/g, ' ').trim();
+        if (ct) {
+          listQ = listQ.or(`case_number.ilike.%${ct}%,title.ilike.%${ct}%`);
+        }
+      }
       if (flaggedOnly) listQ = listQ.or('approved_by.is.null,approved_at.is.null');
       if (search) {
         const escaped = search.replace(/[%_,()]/g, ' ').trim();
         if (escaped) {
           listQ = listQ.or(
-            `title.ilike.%${escaped}%,citation.ilike.%${escaped}%,court_name.ilike.%${escaped}%,case_number.ilike.%${escaped}%,legal_subject.ilike.%${escaped}%`
+            `title.ilike.%${escaped}%,citation.ilike.%${escaped}%,court_name.ilike.%${escaped}%,case_number.ilike.%${escaped}%,legal_subject.ilike.%${escaped}%,summary.ilike.%${escaped}%`
           );
         }
+      }
+
+      if (sortParam === 'oldest_decision') {
+        listQ = listQ.order('judgment_date', { ascending: true, nullsFirst: false });
+      } else if (sortParam === 'recently_added') {
+        listQ = listQ.order('created_at', { ascending: false });
+      } else if (sortParam === 'title_asc') {
+        listQ = listQ.order('title', { ascending: true });
+      } else if (sortParam === 'title_desc') {
+        listQ = listQ.order('title', { ascending: false });
+      } else if (sortParam === 'citation_asc') {
+        listQ = listQ.order('citation', { ascending: true });
+      } else {
+        listQ = listQ.order('judgment_date', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
       }
 
       const [
@@ -82,7 +112,7 @@ export async function GET(req: Request) {
         r2Res,
         chunksRes
       ] = await Promise.all([
-        listQ.order('created_at', { ascending: false }).range(offset, offset + limit - 1),
+        listQ.range(offset, offset + limit - 1),
         sbClient.from('legal_documents').select('*', { count: 'exact', head: true }),
         sbClient.from('legal_documents').select('*', { count: 'exact', head: true }).eq('verification_status', 'verified'),
         sbClient.from('legal_documents').select('*', { count: 'exact', head: true }).eq('approval_status', 'pending'),
