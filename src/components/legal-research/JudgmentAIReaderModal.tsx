@@ -162,6 +162,22 @@ export default function JudgmentAIReaderModal({
     citesCount: number;
     citedByCount: number;
   } | null>(null);
+  const [statutePopup, setStatutePopup] = useState<{
+    query: string;
+    loading: boolean;
+    results: Array<{ id: string; act_code: string; title_en: string; section_no: string; heading: string; text_en: string; status: string }>;
+  } | null>(null);
+
+  const openStatuteLookup = async (label: string) => {
+    setStatutePopup({ query: label, loading: true, results: [] });
+    try {
+      const res = await fetch(`/api/public/statutes/lookup?q=${encodeURIComponent(label)}`);
+      const d = await res.json();
+      setStatutePopup({ query: label, loading: false, results: Array.isArray(d.results) ? d.results : [] });
+    } catch {
+      setStatutePopup({ query: label, loading: false, results: [] });
+    }
+  };
 
   // Talk with Judgment Chat State
   const [chatInput, setChatInput] = useState('');
@@ -666,12 +682,15 @@ export default function JudgmentAIReaderModal({
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {analysis.statutes_applied.map((st, idx) => (
-                          <span
+                          <button
                             key={idx}
-                            className="text-[10px] font-semibold bg-white/90 text-slate-800 border border-amber-200 px-2 py-0.5 rounded-md"
+                            type="button"
+                            onClick={() => openStatuteLookup(st)}
+                            title="Click to read exact Bare Act section"
+                            className="text-[10px] font-semibold bg-white/95 hover:bg-indigo-50 text-indigo-900 border border-indigo-200 hover:border-indigo-400 px-2 py-0.5 rounded-md underline decoration-dotted transition cursor-pointer"
                           >
                             {st}
-                          </span>
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -1022,6 +1041,73 @@ export default function JudgmentAIReaderModal({
           </div>
         </div>
       </div>
+
+      {/* Inline Bare Act Section Lookup Popup */}
+      {statutePopup && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setStatutePopup(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-2xl w-full max-h-[80vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-5 py-3 bg-indigo-950 text-white flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[10px] uppercase tracking-wider text-amber-300 font-bold">Bare Act Section Lookup</div>
+                <div className="text-sm font-serif font-bold truncate">{statutePopup.query}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatutePopup(null)}
+                className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-4 text-xs sm:text-sm text-slate-800 leading-relaxed">
+              {statutePopup.loading ? (
+                <div className="py-10 text-center text-slate-500 flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-indigo-700" />
+                  <span>Loading Bare Act text...</span>
+                </div>
+              ) : statutePopup.results.length > 0 ? (
+                statutePopup.results.map(r => (
+                  <div key={r.id} className="space-y-2 border-b border-slate-100 pb-4 last:border-b-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[10px] font-mono font-bold bg-indigo-100 text-indigo-900 px-2 py-0.5 rounded">
+                        {r.act_code}
+                      </span>
+                      <span className="text-xs font-bold text-slate-900">{r.title_en}</span>
+                      <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">
+                        Verified
+                      </span>
+                    </div>
+                    <h4 className="font-serif font-bold text-base text-legal-navy">
+                      {r.section_no}: {r.heading}
+                    </h4>
+                    <p className="text-xs sm:text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">
+                      {r.text_en || '(Full text included in heading above)'}
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <div className="py-8 text-center space-y-2">
+                  <p className="text-slate-700 font-semibold">Exact section match not found in verified Bare Acts yet.</p>
+                  <a
+                    href={`/search?q=${encodeURIComponent(statutePopup.query)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                  >
+                    Search across all judgments &amp; laws ↗
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
