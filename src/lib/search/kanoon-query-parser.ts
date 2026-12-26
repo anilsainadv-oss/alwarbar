@@ -8,6 +8,8 @@ export interface ParsedKanoonQuery {
   courtFilter?: 'Supreme Court' | 'High Court';
   benchFilter?: 'Jaipur' | 'Jodhpur';
   yearFilter?: string;
+  fromDate?: string;
+  toDate?: string;
   authorFilter?: string;
   isCitation: boolean;
   citationNorm?: string;
@@ -38,10 +40,12 @@ export function parseKanoonQuery(input: string): ParsedKanoonQuery {
   let courtFilter: 'Supreme Court' | 'High Court' | undefined;
   let benchFilter: 'Jaipur' | 'Jodhpur' | undefined;
   let yearFilter: string | undefined;
+  let fromDate: string | undefined;
+  let toDate: string | undefined;
   let authorFilter: string | undefined;
 
   // Extract structured operators: key:"value" or key:value
-  working = working.replace(/\b(court|doctypes?|bench|year|author|judge):(?:"([^"]+)"|(\S+))/gi, (_, key, qVal, uVal) => {
+  working = working.replace(/\b(court|doctypes?|bench|year|fromdate|todate|author|judge):(?:"([^"]+)"|(\S+))/gi, (_, key, qVal, uVal) => {
     const k = String(key).toLowerCase();
     const v = String(qVal || uVal || '').trim().toLowerCase();
     if (k === 'court' || k === 'doctype' || k === 'doctypes') {
@@ -52,6 +56,10 @@ export function parseKanoonQuery(input: string): ParsedKanoonQuery {
       else if (/jodhpur|jodh/.test(v)) benchFilter = 'Jodhpur';
     } else if (k === 'year' && /^\d{4}$/.test(v)) {
       yearFilter = v;
+    } else if (k === 'fromdate' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+      fromDate = v;
+    } else if (k === 'todate' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+      toDate = v;
     } else if (k === 'author' || k === 'judge') {
       authorFilter = v;
     }
@@ -120,6 +128,8 @@ export function parseKanoonQuery(input: string): ParsedKanoonQuery {
     courtFilter,
     benchFilter,
     yearFilter,
+    fromDate,
+    toDate,
     authorFilter,
     isCitation,
     citationNorm,

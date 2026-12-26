@@ -12,6 +12,9 @@ export async function GET(req: Request) {
   const uiCourt = searchParams.get('court') || 'ALL';
   const uiBench = searchParams.get('bench') || 'ALL';
   const uiYear = searchParams.get('year') || 'ALL';
+  const uiFromDate = searchParams.get('fromdate') || '';
+  const uiToDate = searchParams.get('todate') || '';
+  const uiJudge = (searchParams.get('judge') || '').trim().toLowerCase();
   const sort = searchParams.get('sort') || 'relevance';
   const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
   const limit = Math.min(50, Math.max(5, parseInt(searchParams.get('limit') || '20', 10) || 20));
@@ -21,6 +24,9 @@ export async function GET(req: Request) {
   const effectiveCourt = uiCourt !== 'ALL' ? uiCourt : parsed.courtFilter || 'ALL';
   const effectiveBench = uiBench !== 'ALL' ? uiBench : parsed.benchFilter || 'ALL';
   const effectiveYear = uiYear !== 'ALL' ? uiYear : parsed.yearFilter || 'ALL';
+  const effectiveFrom = /^\d{4}-\d{2}-\d{2}$/.test(uiFromDate) ? uiFromDate : parsed.fromDate || '';
+  const effectiveTo = /^\d{4}-\d{2}-\d{2}$/.test(uiToDate) ? uiToDate : parsed.toDate || '';
+  const effectiveJudge = uiJudge || parsed.authorFilter || '';
 
   const qLower = rawQ.toLowerCase();
   const matchTerms = [...parsed.phrases, ...parsed.mustTerms, ...parsed.orTerms].filter(t => t.length >= 2);
@@ -54,10 +60,18 @@ export async function GET(req: Request) {
       if (effectiveYear !== 'ALL' && /^\d{4}$/.test(effectiveYear)) {
         jQuery = jQuery.gte('judgment_date', `${effectiveYear}-01-01`).lte('judgment_date', `${effectiveYear}-12-31`);
       }
+      if (effectiveFrom) {
+        jQuery = jQuery.gte('judgment_date', effectiveFrom);
+      }
+      if (effectiveTo) {
+        jQuery = jQuery.lte('judgment_date', effectiveTo);
+      }
 
-      if (parsed.authorFilter) {
-        const aClean = parsed.authorFilter.replace(/[%_,()]/g, ' ').trim();
-        if (aClean) jQuery = jQuery.ilike('title', `%${aClean}%`);
+      if (effectiveJudge) {
+        const jClean = effectiveJudge.replace(/[%_,()]/g, ' ').trim();
+        if (jClean) {
+          jQuery = jQuery.or(`title.ilike.%${jClean}%,full_text.ilike.%${jClean}%`);
+        }
       }
 
       // Apply exact phrases & must terms across indexed metadata columns

@@ -90,6 +90,9 @@ function UnifiedSearchContent() {
   const [courtFilter, setCourtFilter] = useState(searchParams.get('court') || 'ALL');
   const [benchFilter, setBenchFilter] = useState(searchParams.get('bench') || 'ALL');
   const [yearFilter, setYearFilter] = useState(searchParams.get('year') || 'ALL');
+  const [fromDate, setFromDate] = useState(searchParams.get('fromdate') || '');
+  const [toDate, setToDate] = useState(searchParams.get('todate') || '');
+  const [judgeFilter, setJudgeFilter] = useState(searchParams.get('judge') || '');
   const [sortBy, setSortBy] = useState(searchParams.get('sort') || 'newest');
   const [page, setPage] = useState(1);
 
@@ -120,6 +123,9 @@ function UnifiedSearchContent() {
       if (courtFilter !== 'ALL') params.set('court', courtFilter);
       if (benchFilter !== 'ALL') params.set('bench', benchFilter);
       if (yearFilter !== 'ALL') params.set('year', yearFilter);
+      if (fromDate) params.set('fromdate', fromDate);
+      if (toDate) params.set('todate', toDate);
+      if (judgeFilter.trim()) params.set('judge', judgeFilter.trim());
       params.set('sort', sortBy);
       params.set('page', String(pageVal));
       params.set('limit', '20');
@@ -136,7 +142,7 @@ function UnifiedSearchContent() {
 
   useEffect(() => {
     runSearch(activeQ, page);
-  }, [activeQ, typeFilter, courtFilter, benchFilter, yearFilter, sortBy, page]);
+  }, [activeQ, typeFilter, courtFilter, benchFilter, yearFilter, fromDate, toDate, judgeFilter, sortBy, page]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -251,6 +257,9 @@ function UnifiedSearchContent() {
             <div><code className="text-amber-300 font-mono">court:sc</code> / <code className="text-amber-300 font-mono">court:hc</code> — Filter court</div>
             <div><code className="text-amber-300 font-mono">bench:jaipur</code> / <code className="text-amber-300 font-mono">bench:jodhpur</code> — HC bench</div>
             <div><code className="text-amber-300 font-mono">year:2025</code> — Filter decision year</div>
+            <div><code className="text-amber-300 font-mono">fromdate:2025-01-01</code> — Start date</div>
+            <div><code className="text-amber-300 font-mono">todate:2025-12-31</code> — End date</div>
+            <div><code className="text-amber-300 font-mono">judge:sharma</code> — Judge / author</div>
             <div><code className="text-amber-300 font-mono">injunction OR stay</code> — Match either word</div>
             <div><code className="text-amber-300 font-mono">appeal -criminal</code> — Exclude word</div>
           </div>
@@ -366,6 +375,58 @@ function UnifiedSearchContent() {
                   {y.label}
                 </button>
               ))}
+            </div>
+
+            {/* Date Range & Judge Filters */}
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              <div className="text-[11px] font-bold text-slate-500 uppercase">Date Range</div>
+              <div className="grid grid-cols-1 gap-1.5">
+                <input
+                  type="date"
+                  aria-label="From date"
+                  value={fromDate}
+                  onChange={e => {
+                    setFromDate(e.target.value);
+                    setPage(1);
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                />
+                <input
+                  type="date"
+                  aria-label="To date"
+                  value={toDate}
+                  onChange={e => {
+                    setToDate(e.target.value);
+                    setPage(1);
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                />
+              </div>
+              <div className="text-[11px] font-bold text-slate-500 uppercase pt-1">Judge / Author</div>
+              <input
+                type="text"
+                value={judgeFilter}
+                onChange={e => {
+                  setJudgeFilter(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="e.g. Justice Sharma..."
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-500"
+              />
+              {(fromDate || toDate || judgeFilter) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFromDate('');
+                    setToDate('');
+                    setJudgeFilter('');
+                    setPage(1);
+                  }}
+                  className="text-[11px] font-bold text-rose-700 hover:underline"
+                >
+                  Clear date / judge filters
+                </button>
+              )}
             </div>
 
             {/* Live Acts in Library */}

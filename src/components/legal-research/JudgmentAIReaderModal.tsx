@@ -156,6 +156,12 @@ export default function JudgmentAIReaderModal({
   const [translateProgress, setTranslateProgress] = useState<{ done: number; total: number } | null>(null);
   const [translateError, setTranslateError] = useState('');
   const translatedKeyRef = useRef<string | null>(null);
+  const [citationGraph, setCitationGraph] = useState<{
+    cites: Array<{ citation: string; treatment: 'followed' | 'distinguished' | 'overruled' | 'cited'; linkedDocId?: string; linkedTitle?: string }>;
+    citedBy: Array<{ id: string; title: string; citation: string }>;
+    citesCount: number;
+    citedByCount: number;
+  } | null>(null);
 
   // Talk with Judgment Chat State
   const [chatInput, setChatInput] = useState('');
@@ -172,6 +178,14 @@ export default function JudgmentAIReaderModal({
     translatedKeyRef.current = null;
     setActiveSections(SECTION_META.map(m => m.key));
     setChatMessages([]);
+    setCitationGraph(null);
+
+    fetch(`/api/public/citations?id=${encodeURIComponent(judgment.id || '')}&citation=${encodeURIComponent(judgment.citation || '')}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (!cancelled && d) setCitationGraph(d);
+      })
+      .catch(() => {});
 
     (async () => {
       try {
@@ -467,6 +481,16 @@ export default function JudgmentAIReaderModal({
                   {analysis.relief_outcome}
                 </span>
               )}
+              {citationGraph && (
+                <>
+                  <span className="text-[10px] font-bold bg-indigo-500/25 text-indigo-200 border border-indigo-400/40 px-2 py-0.5 rounded">
+                    Cites {citationGraph.citesCount}
+                  </span>
+                  <span className="text-[10px] font-bold bg-purple-500/25 text-purple-200 border border-purple-400/40 px-2 py-0.5 rounded">
+                    Cited by {citationGraph.citedByCount}
+                  </span>
+                </>
+              )}
             </div>
             <h3 className="font-serif font-bold text-sm sm:text-base text-white truncate mt-1">
               {judgment.case_title}
@@ -647,6 +671,46 @@ export default function JudgmentAIReaderModal({
                             {pr}
                           </span>
                         ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {citationGraph && citationGraph.cites.length > 0 && (
+                    <div className="space-y-1.5 pt-2 border-t border-amber-200/70">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-900 block">
+                        {readerLang === 'hi'
+                          ? `साइटेशन ग्राफ (${citationGraph.citesCount} उद्धृत, ${citationGraph.citedByCount} द्वारा उद्धृत):`
+                          : `Citation Graph (Cites ${citationGraph.citesCount} • Cited by ${citationGraph.citedByCount}):`}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {citationGraph.cites.slice(0, 14).map((edge, idx) => {
+                          const badgeCls =
+                            edge.treatment === 'overruled'
+                              ? 'bg-rose-100 text-rose-900 border-rose-300'
+                              : edge.treatment === 'distinguished'
+                                ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                : edge.treatment === 'followed'
+                                  ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                                  : 'bg-slate-100 text-slate-800 border-slate-300';
+                          const trLabel =
+                            edge.treatment === 'overruled'
+                              ? 'Overruled'
+                              : edge.treatment === 'distinguished'
+                                ? 'Distinguished'
+                                : edge.treatment === 'followed'
+                                  ? 'Followed'
+                                  : 'Cited';
+                          return (
+                            <span
+                              key={idx}
+                              title={edge.linkedTitle ? `In Library: ${edge.linkedTitle}` : trLabel}
+                              className={`text-[10px] font-semibold border px-2 py-0.5 rounded-md inline-flex items-center gap-1 ${badgeCls}`}
+                            >
+                              <span>{edge.citation}</span>
+                              <span className="opacity-75 text-[9px] uppercase">• {trLabel}</span>
+                            </span>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
