@@ -11,28 +11,28 @@ interface FacetItem {
 }
 
 const ACT_PATTERNS: Array<{ label: string; query: string; re: RegExp }> = [
-  { label: 'CPC', query: 'CPC', re: /\b(?:c\.?p\.?c\.?|code of civil procedure)\b/i },
-  { label: 'Constitution of India', query: 'Constitution', re: /\bconstitution of india|\barticle\s+(?:14|19|21|32|136|142|226|227)\b/i },
-  { label: 'Limitation Act', query: 'Limitation', re: /\blimitation\s+act\b|\bcondonation of delay\b/i },
-  { label: 'Specific Relief Act', query: 'Specific Relief', re: /\bspecific\s+relief\b|\bspecific\s+performance\b/i },
-  { label: 'Transfer of Property Act', query: 'Transfer of Property', re: /\btransfer of property\b|\bt\.?p\.?\s*act\b/i },
+  { label: 'CPC', query: 'CPC', re: /\bc\.?p\.?c\.?\b/i },
+  { label: 'Constitution of India', query: 'Constitution', re: /\bconstitution\b/i },
+  { label: 'Limitation Act', query: 'Limitation', re: /\blimitation\b/i },
+  { label: 'Specific Relief / Performance', query: 'specific', re: /\bspecific\s+(?:relief|performance)\b/i },
+  { label: 'Transfer of Property Act', query: 'Transfer of Property', re: /\btransfer of property\b/i },
   { label: 'Indian Contract Act', query: 'Contract Act', re: /\bcontract\s+act\b/i },
-  { label: 'Arbitration Act', query: 'Arbitration', re: /\barbitration(?:\s+and\s+conciliation)?\s+act\b|\barbitral\s+award\b/i },
-  { label: 'Evidence Act / BSA', query: 'Evidence Act', re: /\bevidence\s+act\b|\bbharatiya\s+sakshya\b/i },
+  { label: 'Arbitration Act', query: 'Arbitration', re: /\barbitration\b/i },
+  { label: 'Evidence Act', query: 'Evidence', re: /\bevidence\s+act\b/i },
   { label: 'Registration Act', query: 'Registration Act', re: /\bregistration\s+act\b/i },
-  { label: 'Rajasthan Tenancy Act', query: 'Tenancy', re: /\btenancy\s+act\b|\bkhatedari\b|\bkhatedar\b/i },
-  { label: 'Rajasthan Land Revenue Act', query: 'Land Revenue', re: /\bland\s+revenue\b|\bjamabandi\b|\bkhasra\b|\bmutation\b/i },
-  { label: 'Rent Control / Eviction', query: 'Eviction', re: /\brent\s+control\b|\beviction\b|\bbonafide\s+necessity\b|\btenant\b/i },
-  { label: 'Motor Vehicles Act', query: 'Motor Vehicles', re: /\bmotor\s+vehicles?\s+act\b|\bmact\b/i },
+  { label: 'Rajasthan Tenancy Act', query: 'Tenancy', re: /\btenancy\b/i },
+  { label: 'Rajasthan Land Revenue Act', query: 'Land Revenue', re: /\bland\s+revenue\b/i },
+  { label: 'Rent Control / Eviction', query: 'Eviction', re: /\beviction\b/i },
+  { label: 'Motor Vehicles / MACT', query: 'MACT', re: /\bmact\b/i },
   { label: 'SARFAESI Act', query: 'SARFAESI', re: /\bsarfaesi\b/i },
-  { label: 'IBC (Insolvency)', query: 'IBC', re: /\binsolvency\s+and\s+bankruptcy\b|\bibc\b|\bnclt\b/i },
+  { label: 'IBC (Insolvency)', query: 'IBC', re: /\bibc\b/i },
   { label: 'Land Acquisition Act', query: 'Land Acquisition', re: /\bland\s+acquisition\b/i },
-  { label: 'Hindu Succession / Marriage', query: 'Hindu', re: /\bhindu\s+(?:marriage|succession|adoption)\s+act\b/i },
-  { label: 'NI Act (138)', query: '138', re: /\bnegotiable\s+instruments?\s+act\b|\bsection\s+138\b/i },
+  { label: 'Hindu Succession / Marriage', query: 'Hindu', re: /\bhindu\s+(?:marriage|succession|adoption)\b/i },
+  { label: 'NI Act (138)', query: '138', re: /\bsection\s+138\b/i },
   { label: 'Consumer Protection Act', query: 'Consumer Protection', re: /\bconsumer\s+protection\b/i },
   { label: 'Income Tax Act', query: 'Income Tax', re: /\bincome\s+tax\b/i },
   { label: 'Stamp Act', query: 'Stamp Act', re: /\bstamp\s+act\b/i },
-  { label: 'Partition / Easements', query: 'Partition', re: /\bpartition\s+suit\b|\beasement(?:s)?\s+act\b/i }
+  { label: 'Partition / Easements', query: 'Partition', re: /\bpartition\b/i }
 ];
 
 const SECTION_PATTERNS: Array<{ label: string; query: string; re: RegExp }> = [

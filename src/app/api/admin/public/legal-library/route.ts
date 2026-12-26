@@ -80,7 +80,7 @@ export async function GET(req: Request) {
         const escaped = search.replace(/[%_,()]/g, ' ').trim();
         if (escaped) {
           listQ = listQ.or(
-            `title.ilike.%${escaped}%,citation.ilike.%${escaped}%,court_name.ilike.%${escaped}%,case_number.ilike.%${escaped}%,legal_subject.ilike.%${escaped}%,summary.ilike.%${escaped}%`
+            `title.ilike.%${escaped}%,citation.ilike.%${escaped}%,court_name.ilike.%${escaped}%,case_number.ilike.%${escaped}%,legal_subject.ilike.%${escaped}%,summary.ilike.%${escaped}%,full_text.ilike.%${escaped}%`
           );
         }
       }
