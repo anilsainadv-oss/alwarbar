@@ -97,6 +97,19 @@ function UnifiedSearchContent() {
   const [data, setData] = useState<SearchResponse | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showSyntax, setShowSyntax] = useState(false);
+  const [libraryFacets, setLibraryFacets] = useState<{
+    acts: Array<{ label: string; query: string; count: number }>;
+    sections: Array<{ label: string; query: string; count: number }>;
+  }>({ acts: [], sections: [] });
+
+  useEffect(() => {
+    fetch('/api/public/search/facets?scope=published')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (d) setLibraryFacets({ acts: d.acts || [], sections: d.sections || [] });
+      })
+      .catch(() => {});
+  }, []);
 
   const runSearch = async (qVal: string, pageVal = 1) => {
     setLoading(true);
@@ -354,6 +367,50 @@ function UnifiedSearchContent() {
                 </button>
               ))}
             </div>
+
+            {/* Live Acts in Library */}
+            {libraryFacets.acts.length > 0 && (
+              <div className="space-y-1 pt-2 border-t border-slate-100">
+                <div className="text-[11px] font-bold text-slate-500 uppercase">Acts in Library</div>
+                <div className="max-h-56 overflow-y-auto space-y-0.5 pr-1">
+                  {libraryFacets.acts.map(a => (
+                    <button
+                      key={a.label}
+                      type="button"
+                      onClick={() => applyQuick(a.query)}
+                      className="w-full flex items-center justify-between px-2.5 py-1 rounded-lg text-[11px] text-slate-700 hover:bg-amber-50 hover:text-amber-950 transition"
+                    >
+                      <span className="truncate pr-2">{a.label}</span>
+                      <span className="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 font-bold text-[10px] shrink-0">
+                        {a.count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Live Sections in Library */}
+            {libraryFacets.sections.length > 0 && (
+              <div className="space-y-1 pt-2 border-t border-slate-100">
+                <div className="text-[11px] font-bold text-slate-500 uppercase">Sections &amp; Orders</div>
+                <div className="max-h-56 overflow-y-auto space-y-0.5 pr-1">
+                  {libraryFacets.sections.map(s => (
+                    <button
+                      key={s.label}
+                      type="button"
+                      onClick={() => applyQuick(s.query)}
+                      className="w-full flex items-center justify-between px-2.5 py-1 rounded-lg text-[11px] text-slate-700 hover:bg-indigo-50 hover:text-indigo-950 transition"
+                    >
+                      <span className="truncate pr-2">{s.label}</span>
+                      <span className="px-1.5 py-0.2 rounded-full bg-indigo-50 text-indigo-800 font-bold text-[10px] shrink-0">
+                        {s.count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Upgrade link to AI Legal Research */}

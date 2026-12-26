@@ -84,6 +84,11 @@ export default function AdminLegalLibraryPage() {
   const [benchFilter, setBenchFilter] = useState<string>('ALL');
   const [caseTypeFilter, setCaseTypeFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<JudgmentSortOption>('newest_decision');
+  const [facetChips, setFacetChips] = useState<{
+    acts: Array<{ label: string; query: string; count: number }>;
+    sections: Array<{ label: string; query: string; count: number }>;
+  }>({ acts: [], sections: [] });
+  const [showAllChips, setShowAllChips] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -352,6 +357,22 @@ export default function AdminLegalLibraryPage() {
       setLoadingLogs(false);
     }
   };
+
+  const loadFacetChips = async () => {
+    try {
+      const res = await fetch('/api/public/search/facets?scope=all');
+      if (res.ok) {
+        const d = await res.json();
+        setFacetChips({ acts: d.acts || [], sections: d.sections || [] });
+      }
+    } catch {
+      // Optional enhancement
+    }
+  };
+
+  useEffect(() => {
+    loadFacetChips();
+  }, []);
 
   useEffect(() => {
     setPage(1);
@@ -1869,31 +1890,61 @@ export default function AdminLegalLibraryPage() {
               </div>
             </div>
 
-            {/* One-Click Quick Filter Chips */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">Quick Search:</span>
-              {[
-                { label: 'Order 39 Injunction', q: 'Order 39' },
-                { label: 'Order 7 Rule 11', q: 'Order 7 Rule 11' },
-                { label: 'Limitation Act', q: 'Limitation' },
-                { label: 'Specific Relief', q: 'Specific Relief' },
-                { label: 'Tenancy / Revenue', q: 'revenue' },
-                { label: 'Eviction / Rent', q: 'eviction' }
-              ].map(chip => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  onClick={() => setSearchQuery(chip.q)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
-                    searchQuery.toLowerCase() === chip.q.toLowerCase()
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:border-indigo-300'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              ))}
-            </div>
+            {/* Dynamic Live Acts & Sections Quick Search Chips with Exact Counts */}
+            {(() => {
+              const allChips = [...facetChips.acts, ...facetChips.sections];
+              const fallbackChips = [
+                { label: 'Order 39 Injunction', query: 'Order 39', count: 0 },
+                { label: 'Order 7 Rule 11', query: 'Order 7 Rule 11', count: 0 },
+                { label: 'Limitation Act', query: 'Limitation', count: 0 },
+                { label: 'Specific Relief', query: 'Specific Relief', count: 0 },
+                { label: 'Tenancy / Revenue', query: 'revenue', count: 0 },
+                { label: 'Eviction / Rent', query: 'eviction', count: 0 }
+              ];
+              const source = allChips.length > 0 ? allChips : fallbackChips;
+              const visible = showAllChips ? source : source.slice(0, 12);
+              return (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                    Quick Search ({allChips.length > 0 ? `${allChips.length} Acts & Sections` : 'Loading'}):
+                  </span>
+                  {visible.map(chip => (
+                    <button
+                      key={`${chip.label}-${chip.query}`}
+                      type="button"
+                      onClick={() => setSearchQuery(chip.query)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition inline-flex items-center gap-1.5 ${
+                        searchQuery.toLowerCase() === chip.query.toLowerCase()
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:border-indigo-300'
+                      }`}
+                    >
+                      <span>{chip.label}</span>
+                      {chip.count > 0 && (
+                        <span
+                          className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                            searchQuery.toLowerCase() === chip.query.toLowerCase()
+                              ? 'bg-white/25 text-white'
+                              : 'bg-indigo-100 text-indigo-800'
+                          }`}
+                        >
+                          {chip.count}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                  {source.length > 12 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllChips(prev => !prev)}
+                      className="px-2.5 py-1 rounded-full text-[11px] font-bold text-indigo-700 hover:bg-indigo-50 border border-dashed border-indigo-300 transition"
+                    >
+                      {showAllChips ? 'Show less' : `+${source.length - 12} more`}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Documents Table */}
