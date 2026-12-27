@@ -135,6 +135,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/bare-acts" className="hover:text-amber-300 transition font-medium">
+                  Verified Bare Acts Library (36 Acts)
+                </Link>
+              </li>
+              <li>
                 <Link href="/guide" className="hover:text-amber-300 transition font-medium">
                   New Advocate Guide (Step-by-Step)
                 </Link>
