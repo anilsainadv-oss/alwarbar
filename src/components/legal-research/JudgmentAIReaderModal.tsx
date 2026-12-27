@@ -16,7 +16,8 @@ import {
   MessageSquare,
   Search,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Printer
 } from 'lucide-react';
 import type { FullJudgmentRecord } from '@/lib/precedents/judgment-store';
 
@@ -177,6 +178,36 @@ export default function JudgmentAIReaderModal({
     } catch {
       setStatutePopup({ query: label, loading: false, results: [] });
     }
+  };
+
+  const handlePrintCourtCopy = () => {
+    const win = window.open('', '_blank', 'width=900,height=700');
+    if (!win) return;
+    const escHtml = (s: string) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    const held = readerLang === 'hi'
+      ? analysis?.held_hi || judgment.held_proposition_hi || judgment.held_proposition
+      : analysis?.held_en || judgment.held_proposition;
+    const parasHtml = paraDetails
+      .map((d, i) => {
+        const body = readerLang === 'hi' && translatedParas?.[i] ? translatedParas[i] : d.cleanPara;
+        const loc = d.pointNum ? `Page ${d.pageNum}, Pt. ${d.pointNum}` : `Page ${d.pageNum}, P${i + 1}`;
+        return `<p style="margin:0 0 12px 0;text-align:justify;line-height:1.65;"><span style="font-size:10px;color:#555;font-family:monospace;margin-right:8px;">[${escHtml(loc)}]</span>${escHtml(body)}</p>`;
+      })
+      .join('');
+    win.document.write(`<!doctype html><html><head><title>${escHtml(judgment.citation)} - Court Copy</title>
+      <style>@page{margin:18mm;}body{font-family:Georgia,serif;color:#111;max-width:780px;margin:0 auto;padding:16px;}h1{font-size:18px;margin:4px 0;}.meta{font-size:12px;color:#444;border-bottom:2px solid #222;padding-bottom:8px;margin-bottom:14px;}.headnote{background:#f9f6ee;border-left:4px solid #b45309;padding:10px 14px;margin-bottom:16px;font-size:13px;}@media print{.noprint{display:none;}}</style>
+      </head><body>
+      <div class="noprint" style="text-align:right;margin-bottom:10px;"><button onclick="window.print()" style="padding:6px 14px;font-weight:bold;cursor:pointer;">Print / Save as PDF</button></div>
+      <div class="meta"><strong>${escHtml(judgment.court)}</strong> &bull; <strong>${escHtml(judgment.citation)}</strong> &bull; ${escHtml(judgment.decision_date)}<h1>${escHtml(judgment.case_title)}</h1></div>
+      ${held ? `<div class="headnote"><strong>Ratio / Headnote:</strong> ${escHtml(held)}</div>` : ''}
+      <div style="font-size:13.5px;">${parasHtml}</div>
+      <div style="margin-top:24px;font-size:10px;color:#666;border-top:1px solid #ddd;padding-top:6px;">Generated via Alwar Advocates Portal (alwarbar.mangallaxmi.com) &bull; Verify against official court PDF before filing.</div>
+      </body></html>`);
+    win.document.close();
   };
 
   // Talk with Judgment Chat State
@@ -545,6 +576,16 @@ export default function JudgmentAIReaderModal({
 
             <button
               type="button"
+              onClick={handlePrintCourtCopy}
+              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold flex items-center space-x-1 border border-slate-700"
+              title="Open clean A4 Print / Court Copy"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Print</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => onDownloadPdf(judgment.citation, judgment.case_title)}
               disabled={downloading}
               className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-lg text-xs font-bold flex items-center space-x-1 disabled:opacity-50"
@@ -871,18 +912,41 @@ export default function JudgmentAIReaderModal({
                     : detail.cleanPara;
 
                 const renderParaText = (txt: string) => {
-                  if (!searchTerm) return txt;
-                  const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                  const parts = txt.split(new RegExp(`(${escaped})`, 'gi'));
-                  return parts.map((part, i) =>
-                    part.toLowerCase() === searchTerm ? (
-                      <mark key={i} className="bg-amber-300 text-slate-950 px-0.5 rounded font-semibold">
-                        {part}
-                      </mark>
-                    ) : (
-                      <React.Fragment key={i}>{part}</React.Fragment>
-                    )
-                  );
+                  const STATUTE_RE = /(Order\s+(?:[IVXLC]+|\d+)\s+Rule\s+\d+[A-Z]?|Section\s+\d+[A-Z]{0,3}(?:\s+of\s+(?:the\s+)?(?:CPC|C\.P\.C\.|Limitation\s+Act|Specific\s+Relief\s+Act|Transfer\s+of\s+Property\s+Act|Arbitration\s+Act|Contract\s+Act|Evidence\s+Act))?)/gi;
+                  const pieces = txt.split(STATUTE_RE);
+                  const renderSearchHighlight = (chunk: string, keyPrefix: string) => {
+                    if (!searchTerm) return chunk;
+                    const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    return chunk.split(new RegExp(`(${escaped})`, 'gi')).map((part, i) =>
+                      part.toLowerCase() === searchTerm ? (
+                        <mark key={`${keyPrefix}-${i}`} className="bg-amber-300 text-slate-950 px-0.5 rounded font-semibold">
+                          {part}
+                        </mark>
+                      ) : (
+                        <React.Fragment key={`${keyPrefix}-${i}`}>{part}</React.Fragment>
+                      )
+                    );
+                  };
+                  return pieces.map((piece, idxPiece) => {
+                    if (idxPiece % 2 === 1) {
+                      return (
+                        <button
+                          key={`st-${idxPiece}`}
+                          type="button"
+                          onClick={() => openStatuteLookup(piece)}
+                          title={`Open Bare Act text for ${piece}`}
+                          className="text-indigo-800 hover:text-indigo-600 underline decoration-dotted font-semibold hover:bg-indigo-50 rounded px-0.5 transition cursor-pointer inline"
+                        >
+                          {renderSearchHighlight(piece, `st-${idxPiece}`)}
+                        </button>
+                      );
+                    }
+                    return (
+                      <React.Fragment key={`tx-${idxPiece}`}>
+                        {renderSearchHighlight(piece, `tx-${idxPiece}`)}
+                      </React.Fragment>
+                    );
+                  });
                 };
 
                 const citeLocation = detail.pointNum
