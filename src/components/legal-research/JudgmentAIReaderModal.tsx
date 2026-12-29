@@ -17,7 +17,9 @@ import {
   Search,
   ChevronDown,
   ChevronUp,
-  Printer
+  Printer,
+  Bookmark,
+  FileDown
 } from 'lucide-react';
 import type { FullJudgmentRecord } from '@/lib/precedents/judgment-store';
 
@@ -168,6 +170,73 @@ export default function JudgmentAIReaderModal({
     loading: boolean;
     results: Array<{ id: string; act_code: string; title_en: string; section_no: string; heading: string; text_en: string; status: string }>;
   } | null>(null);
+  const [isBookmarked, setIsBookmarked] = useState(false);
+
+  useEffect(() => {
+    try {
+      const list = JSON.parse(localStorage.getItem('aba_saved_folder_v1') || '[]') as Array<{ id: string }>;
+      setIsBookmarked(list.some(item => item.id === (judgment.id || judgment.citation)));
+    } catch {
+      setIsBookmarked(false);
+    }
+  }, [judgment.id, judgment.citation]);
+
+  const toggleBookmark = () => {
+    const key = judgment.id || judgment.citation;
+    try {
+      const list = JSON.parse(localStorage.getItem('aba_saved_folder_v1') || '[]') as Array<any>;
+      if (list.some(i => i.id === key)) {
+        const next = list.filter(i => i.id !== key);
+        localStorage.setItem('aba_saved_folder_v1', JSON.stringify(next));
+        setIsBookmarked(false);
+      } else {
+        list.unshift({
+          id: key,
+          citation: judgment.citation,
+          case_title: judgment.case_title,
+          court: judgment.court,
+          decision_date: judgment.decision_date,
+          savedAt: new Date().toISOString()
+        });
+        localStorage.setItem('aba_saved_folder_v1', JSON.stringify(list.slice(0, 100)));
+        setIsBookmarked(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleExportCourtBriefDoc = () => {
+    const esc = (s: string) =>
+      String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const held = readerLang === 'hi'
+      ? analysis?.held_hi || judgment.held_proposition_hi || judgment.held_proposition
+      : analysis?.held_en || judgment.held_proposition;
+    const pts = (readerLang === 'hi' ? analysis?.courtroom_points_hi : analysis?.courtroom_points_en) || [];
+    const statutes = (analysis?.statutes_applied || []).join(', ');
+    const cites = (citationGraph?.cites || []).slice(0, 12).map(c => `${c.citation} [${c.treatment.toUpperCase()}]`).join('; ');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(judgment.citation)} Argument Sheet</title></head>
+      <body style="font-family:Georgia,serif;color:#111;line-height:1.6;">
+      <h2 style="margin:0;">COURT ARGUMENT SHEET / SYNOPSIS</h2>
+      <p style="font-size:12px;color:#444;border-bottom:2px solid #111;padding-bottom:6px;">
+        <strong>${esc(judgment.case_title)}</strong><br/>
+        Citation: <strong>${esc(judgment.citation)}</strong> | Court: ${esc(judgment.court)} | Date: ${esc(judgment.decision_date)}
+        ${analysis?.relief_outcome ? ` | Outcome: <strong>${esc(analysis.relief_outcome)}</strong>` : ''}
+      </p>
+      ${held ? `<h3>Ratio Decidendi / Held</h3><p>${esc(held)}</p>` : ''}
+      ${statutes ? `<h3>Statutes Applied</h3><p>${esc(statutes)}</p>` : ''}
+      ${pts.length > 0 ? `<h3>Courtroom Oral Argument Points</h3><ol>${pts.map(p => `<li>${esc(p)}</li>`).join('')}</ol>` : ''}
+      ${cites ? `<h3>Citations &amp; Precedent Treatment</h3><p>${esc(cites)}</p>` : ''}
+      <p style="font-size:10px;color:#666;margin-top:20px;border-top:1px solid #ccc;padding-top:4px;">Generated via Alwar Advocates Portal (alwarbar.mangallaxmi.com) — Verify exact text against official court PDF before filing.</p>
+      </body></html>`;
+    const blob = new Blob([html], { type: 'application/msword' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(judgment.citation || 'Court_Brief').replace(/[^A-Za-z0-9_-]+/g, '_')}_Argument_Sheet.doc`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const openStatuteLookup = async (label: string) => {
     setStatutePopup({ query: label, loading: true, results: [] });
@@ -572,6 +641,30 @@ export default function JudgmentAIReaderModal({
             >
               <Languages className="w-3.5 h-3.5" />
               <span>{readerLang === 'hi' ? 'Switch to English' : 'हिंदी में सारांश'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleBookmark}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1 border transition ${
+                isBookmarked
+                  ? 'bg-amber-400 text-slate-950 border-amber-300'
+                  : 'bg-slate-800 hover:bg-slate-700 text-amber-200 border-slate-700'
+              }`}
+              title={isBookmarked ? 'Saved in My Folder (click to remove)' : 'Bookmark judgment to My Folder'}
+            >
+              <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-slate-950' : ''}`} />
+              <span className="hidden md:inline">{isBookmarked ? 'Saved' : 'Save'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportCourtBriefDoc}
+              className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-300 rounded-lg text-xs font-semibold flex items-center space-x-1 border border-slate-700"
+              title="Download 1-page Argument Sheet (.doc)"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Brief</span>
             </button>
 
             <button

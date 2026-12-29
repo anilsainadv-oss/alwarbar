@@ -140,6 +140,16 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/tools/law-converter" className="hover:text-amber-300 transition font-medium">
+                  Old ⇄ New Law Converter (BSA/BNS/BNSS)
+                </Link>
+              </li>
+              <li>
+                <Link href="/tools/compare" className="hover:text-amber-300 transition font-medium">
+                  Side-by-Side Judgment Compare
+                </Link>
+              </li>
+              <li>
                 <Link href="/bare-acts" className="hover:text-amber-300 transition font-medium">
                   Verified Bare Acts Library (36 Acts)
                 </Link>
