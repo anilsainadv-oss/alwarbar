@@ -135,6 +135,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/tools/limitation" className="hover:text-amber-300 transition font-medium">
+                  Limitation Calculator (Daily Tool)
+                </Link>
+              </li>
+              <li>
                 <Link href="/bare-acts" className="hover:text-amber-300 transition font-medium">
                   Verified Bare Acts Library (36 Acts)
                 </Link>
