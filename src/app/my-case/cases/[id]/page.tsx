@@ -430,6 +430,35 @@ export default function CaseDetailPage() {
             <p className="leading-relaxed">{caseRecord.private_notes}</p>
           </div>
         )}
+
+        {/* Quick Courtroom Research & Tools Strip */}
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
+          <Link
+            href={`/my-case/research?q=${encodeURIComponent(`${caseRecord.case_type || ''} ${caseRecord.case_title || ''}`.trim())}`}
+            className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 shadow-sm transition"
+          >
+            <Scale className="w-3.5 h-3.5" />
+            <span>Find Matching Judgments</span>
+          </Link>
+          <Link
+            href={`/search?q=${encodeURIComponent(caseRecord.case_type || '')}`}
+            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs inline-flex items-center gap-1.5 transition"
+          >
+            <span>Unified Search</span>
+          </Link>
+          <Link
+            href="/bare-acts"
+            className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 font-semibold text-xs inline-flex items-center gap-1.5 transition"
+          >
+            <span>Bare Acts (36)</span>
+          </Link>
+          <Link
+            href="/tools/limitation"
+            className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-semibold text-xs inline-flex items-center gap-1.5 transition"
+          >
+            <span>Limitation Calculator</span>
+          </Link>
+        </div>
       </div>
 
       {/* Navigation Tabs */}
