@@ -43,7 +43,7 @@ export async function GET(req: Request) {
 
     let secQ = sbClient
       .from('legal_sections')
-      .select('id, section_no, sort_key, unit_type, order_no, rule_no, heading, text_en, status, source_page_no')
+      .select('id, section_no, sort_key, unit_type, order_no, rule_no, heading, text_en, text_hi, status, source_page_no')
       .eq('act_id', act.id)
       .eq('verified', true)
       .order('sort_key', { ascending: true });
