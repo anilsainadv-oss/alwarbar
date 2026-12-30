@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, BookOpen, Plus, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Plus, CheckCircle2, Scale, ExternalLink } from 'lucide-react';
 import type { LegalUpdate } from '@/types/database';
 
 export default function AdminLawsPage() {
@@ -85,6 +85,30 @@ export default function AdminLawsPage() {
           <Plus className="w-3.5 h-3.5" />
           <span>Publish New Law/Judgment</span>
         </button>
+      </div>
+
+      <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
+        <div className="text-amber-900">
+          <span className="font-bold">Note:</span> Yeh page sirf <strong>short legal digests / updates</strong> (summary cards) publish karne ke liye hai jo public <Link href="/laws" className="underline font-semibold">/laws</Link> page par dikhte hain. Full Bare Acts aur Judgments ke liye neeche diye gaye pages use karein:
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            href="/bare-acts"
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white border border-amber-300 hover:bg-amber-100 text-amber-950 font-semibold rounded-lg transition-colors"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Full Bare Acts</span>
+            <ExternalLink className="w-3 h-3 opacity-60" />
+          </Link>
+          <Link
+            href="/public-admin/legal-library"
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white border border-amber-300 hover:bg-amber-100 text-amber-950 font-semibold rounded-lg transition-colors"
+          >
+            <Scale className="w-3.5 h-3.5" />
+            <span>Full Judgments Library</span>
+            <ExternalLink className="w-3 h-3 opacity-60" />
+          </Link>
+        </div>
       </div>
 
       {message && (
